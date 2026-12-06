@@ -4,6 +4,15 @@ entity tenant {
     title
 }
 
+entity tenant_carbon_category_account {
+    id
+    tenant_id
+    carbon_category_id
+    holding_account_id
+    retired_account_id
+}
+tenant ||--o{ tenant_carbon_category_account
+
 entity project {
     id
     tenant_id
@@ -11,13 +20,22 @@ entity project {
 }
 tenant ||-o{ project
 
+entity carbon_category {
+    id
+    name
+}
+carbon_category ||--o{ tenant_carbon_category_account
+
 entity project_component {
     id
     project_id
+    carbon_category_id
+    source_account_id
     area: gps polygon
     name
 }
 project ||-o{ project_component
+carbon_category ||--o{ project_component
 
 entity user {
     id
@@ -96,22 +114,28 @@ entity account {
     title
 }
 tenant ||--o{ account
+account ||--|| tenant_carbon_category_account::holding_account_id
+account ||--|| tenant_carbon_category_account::retired_account_id
+account ||--|| project_component::source_account_id
 
 entity issuance {
     id
-    project_id
+    project_component_id
     report_id
+    transaction_id
     amount
 }
-project ||--o{ issuance
+project_component ||--o{ issuance
 report ||--o{ issuance
 
 entity transaction {
     id
     debit_to
     credit_from
+    amount
     created
 }
 account ||--o{ transaction::debit_to
 account ||--o{ transaction::credit_from
+issuance ||--|| transaction
 @enduml
