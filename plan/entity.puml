@@ -1,0 +1,117 @@
+@startuml
+entity tenant {
+    id
+    title
+}
+
+entity project {
+    id
+    tenant_id
+    name
+}
+tenant ||-o{ project
+
+entity project_component {
+    id
+    project_id
+    area: gps polygon
+    name
+}
+project ||-o{ project_component
+
+entity user {
+    id
+    tenant_id
+    name
+    username
+}
+tenant ||--o{ user
+
+entity group {
+    id
+    tenant_id
+}
+tenant ||--o{ group
+
+entity group_role {
+    id
+    group_id
+    role: string
+}
+group ||--o{ group_role
+
+entity user_group {
+    id
+    group_id
+    user_id
+}
+group ||--o{ user_group
+user ||--o{ user_group
+
+entity dataset {
+    id
+    tenant_id
+    name
+    created
+}
+tenant ||-o{ dataset
+
+entity dataset_file {
+    id
+    dataset_id
+    file: blob
+    format_version: string
+}
+dataset ||--o{ dataset_file
+
+entity data {
+    id
+    tenant_id
+    effective_at: datetime
+}
+tenant ||--o{ data
+
+entity data_history {
+    id
+    dataset_file_id
+    data: json
+    created
+}
+data ||--o{ data_history
+dataset_file ||--o{ data_history
+
+entity report {
+    id
+    tenant_id
+    period_start: date
+    period_end: date
+    algorithm_version: string
+    created
+}
+tenant ||--o{ report
+
+entity account {
+    id
+    tenant_id
+    title
+}
+tenant ||--o{ account
+
+entity issuance {
+    id
+    project_id
+    report_id
+    amount
+}
+project ||--o{ issuance
+report ||--o{ issuance
+
+entity transaction {
+    id
+    debit_to
+    credit_from
+    created
+}
+account ||--o{ transaction::debit_to
+account ||--o{ transaction::credit_from
+@enduml
