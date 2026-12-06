@@ -1,10 +1,10 @@
 # Carbon credit platform (WIP portfolio project)
 
+Multi-tenant platform where each tenant can produce, hold, or retire carbon credits. What a user can do is controlled by group and role.
+
 ## Entity diagram
 
 See [`plan/entity.puml`](plan/entity.puml) or [`plan/entity.svg`](plan/entity.svg).
-
-Multi-tenant platform where each tenant can produce, hold, or retire carbon credits. What a user can do is controlled by group and role.
 
 ## Projects and components
 
