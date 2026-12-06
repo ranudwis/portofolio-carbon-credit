@@ -122,11 +122,18 @@ entity issuance {
     id
     project_component_id
     report_id
-    transaction_id
-    amount
 }
-project_component ||--o{ issuance
 report ||--o{ issuance
+
+entity issuance_project_component {
+    id
+    issuance_id
+    project_component_id
+    amount
+    transaction_id
+}
+issuance ||-o{ issuance_project_component
+project_component ||--o{ issuance_project_component
 
 entity transaction {
     id
@@ -137,5 +144,5 @@ entity transaction {
 }
 account ||--o{ transaction::debit_to
 account ||--o{ transaction::credit_from
-issuance ||--|| transaction
+issuance_project_component ||--|| transaction
 @enduml
