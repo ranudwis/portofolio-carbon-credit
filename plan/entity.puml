@@ -48,6 +48,7 @@ tenant ||--o{ user
 entity group {
     id
     tenant_id
+    title
 }
 tenant ||--o{ group
 
@@ -91,6 +92,7 @@ tenant ||--o{ data
 
 entity data_history {
     id
+    data_id
     dataset_file_id
     data: json
     created
@@ -120,7 +122,6 @@ account ||--|| project_component::source_account_id
 
 entity issuance {
     id
-    project_component_id
     report_id
 }
 report ||--o{ issuance
@@ -130,7 +131,8 @@ entity issuance_project_component {
     issuance_id
     project_component_id
     amount
-    transaction_id
+    is_issued: bool
+    transaction_id: Option<string>
 }
 issuance ||-o{ issuance_project_component
 project_component ||--o{ issuance_project_component

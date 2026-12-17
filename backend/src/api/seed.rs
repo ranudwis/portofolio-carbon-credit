@@ -1,0 +1,874 @@
+//! Seed data and the report/issuance calculation it demonstrates.
+
+use std::collections::HashMap;
+
+use indexed_db_futures::prelude::*;
+use indexed_db_futures::transaction::{Transaction, TransactionMode};
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::Decimal;
+use serde::Serialize;
+use serde_json::{json, Value};
+use wasm_bindgen::prelude::*;
+
+use crate::algorithm;
+use crate::db::connection;
+use crate::entity::{
+    self, account, carbon_category, data, data_history, dataset, dataset_file, group, group_role,
+    issuance, issuance_project_component, project, project_component, report, tenant,
+    tenant_carbon_category_account, transaction, user, user_group, GeoPoint,
+};
+use crate::error::to_js;
+
+const FORMAT_VERSION: &str = "2026-12-17";
+
+/// Hardcoded local time used as "now" for all seeded timestamps.
+const NOW: &str = "2026-12-17T17:50:00+07:00";
+const NOW_MINUS_ONE_MONTH: &str = "2026-11-17T17:50:00+07:00";
+const REPORT_1_CREATED: &str = "2026-11-17T18:00:00+07:00";
+const REPORT_2_CREATED: &str = "2026-12-17T18:00:00+07:00";
+const TRANSFER_CREATED: &str = "2026-12-17T18:05:00+07:00";
+
+const MAIN_TENANT_ID: &str = "tenant-main";
+const POLLUTING_TENANT_ID: &str = "tenant-polluting";
+
+const CATEGORY_AVOIDANCE_ID: &str = "category-avoidance";
+const CATEGORY_REMOVAL_ID: &str = "category-removal";
+
+const REMOVAL_HOLDING_MAIN_ID: &str = "account-holding-main-removal";
+
+const REPORT_1_ID: &str = "report-2026-11";
+const REPORT_2_ID: &str = "report-2026-12";
+const ISSUANCE_1_ID: &str = "issuance-report-2026-11";
+const ISSUANCE_2_ID: &str = "issuance-report-2026-12";
+
+const PREVIOUS_EFFECTIVE_AT: &str = NOW_MINUS_ONE_MONTH;
+const CURRENT_EFFECTIVE_AT: &str = NOW;
+
+struct SeedRows {
+    tenants: Vec<tenant::Model>,
+    categories: Vec<carbon_category::Model>,
+    accounts: Vec<account::Model>,
+    tenant_accounts: Vec<tenant_carbon_category_account::Model>,
+    users: Vec<user::Model>,
+    groups: Vec<group::Model>,
+    group_roles: Vec<group_role::Model>,
+    user_groups: Vec<user_group::Model>,
+    projects: Vec<project::Model>,
+    project_components: Vec<project_component::Model>,
+    datasets: Vec<dataset::Model>,
+    dataset_files: Vec<dataset_file::Model>,
+    data_rows: Vec<data::Model>,
+    data_histories: Vec<data_history::Model>,
+    reports: Vec<report::Model>,
+    issuances: Vec<issuance::Model>,
+    issuance_components: Vec<issuance_project_component::Model>,
+    transactions: Vec<transaction::Model>,
+}
+
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self
+            .state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        self.state
+    }
+
+    fn next_f64(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / ((1u64 << 53) as f64)
+    }
+
+    fn range_i64(&mut self, min: i64, max: i64) -> i64 {
+        let span = (max - min + 1) as u64;
+        min + (self.next_u64() % span) as i64
+    }
+
+    fn range_f64(&mut self, min: f64, max: f64) -> f64 {
+        min + self.next_f64() * (max - min)
+    }
+
+    fn shuffle<T>(&mut self, values: &mut [T]) {
+        for i in (1..values.len()).rev() {
+            let j = (self.next_u64() % (i as u64 + 1)) as usize;
+            values.swap(i, j);
+        }
+    }
+}
+
+fn rectangle(min_lat: f64, max_lat: f64, min_lng: f64, max_lng: f64) -> Vec<GeoPoint> {
+    vec![
+        GeoPoint {
+            lat: min_lat,
+            lng: min_lng,
+        },
+        GeoPoint {
+            lat: min_lat,
+            lng: max_lng,
+        },
+        GeoPoint {
+            lat: max_lat,
+            lng: max_lng,
+        },
+        GeoPoint {
+            lat: max_lat,
+            lng: min_lng,
+        },
+    ]
+}
+
+/// Split the component's rectangular area into a 5×2 grid and place one ~1 km²
+/// square at a random offset in each cell.
+fn generate_subareas(component_area: &[GeoPoint], rng: &mut Rng) -> Vec<Vec<GeoPoint>> {
+    let min_lat = component_area
+        .iter()
+        .map(|point| point.lat)
+        .fold(f64::INFINITY, f64::min);
+    let max_lat = component_area
+        .iter()
+        .map(|point| point.lat)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let min_lng = component_area
+        .iter()
+        .map(|point| point.lng)
+        .fold(f64::INFINITY, f64::min);
+    let max_lng = component_area
+        .iter()
+        .map(|point| point.lng)
+        .fold(f64::NEG_INFINITY, f64::max);
+
+    let side_km = 1.0_f64;
+    let mid_lat = (min_lat + max_lat) / 2.0;
+    let dlat = side_km / 110.574;
+    let dlng = side_km / (111.320 * mid_lat.to_radians().cos());
+
+    let columns = 5_usize;
+    let rows = 2_usize;
+    let cell_lat = (max_lat - min_lat) / rows as f64;
+    let cell_lng = (max_lng - min_lng) / columns as f64;
+
+    let mut result = Vec::with_capacity(columns * rows);
+    for row in 0..rows {
+        for column in 0..columns {
+            let offset_lat = rng.range_f64(0.0, (cell_lat - dlat).max(0.0));
+            let offset_lng = rng.range_f64(0.0, (cell_lng - dlng).max(0.0));
+            let base_lat = min_lat + row as f64 * cell_lat + offset_lat;
+            let base_lng = min_lng + column as f64 * cell_lng + offset_lng;
+            result.push(rectangle(
+                base_lat,
+                base_lat + dlat,
+                base_lng,
+                base_lng + dlng,
+            ));
+        }
+    }
+    result
+}
+
+fn file_json(records: &[Value]) -> Result<Vec<u8>, JsValue> {
+    let value = json!({
+        "format_version": FORMAT_VERSION,
+        "records": records,
+    });
+    serde_json::to_vec_pretty(&value).map_err(to_js)
+}
+
+fn push_issuance_component(
+    issuance_id: &str,
+    report_id: &str,
+    component: &project_component::Model,
+    amount: Decimal,
+    created: &str,
+    holding_account_id: &str,
+    issuances: &mut Vec<issuance::Model>,
+    issuance_components: &mut Vec<issuance_project_component::Model>,
+    transactions: &mut Vec<transaction::Model>,
+    balances: &mut HashMap<String, Decimal>,
+    issuance_created: &mut bool,
+) {
+    if amount <= Decimal::ZERO {
+        return;
+    }
+
+    if !*issuance_created {
+        issuances.push(issuance::Model {
+            id: issuance_id.to_string(),
+            report_id: report_id.to_string(),
+        });
+        *issuance_created = true;
+    }
+
+    let amount_f64 = amount.to_f64().unwrap_or_default();
+    let transaction_id = format!("transaction-{}-{}", issuance_id, component.id);
+    let issuance_component_id = format!("ipc-{}-{}", issuance_id, component.id);
+
+    let tx = transaction::Model {
+        id: transaction_id.clone(),
+        debit_to: holding_account_id.to_string(),
+        credit_from: component.source_account_id.clone(),
+        amount: amount_f64,
+        created: created.to_string(),
+    };
+
+    *balances.entry(tx.debit_to.clone()).or_default() += amount;
+    *balances.entry(tx.credit_from.clone()).or_default() -= amount;
+
+    transactions.push(tx);
+    issuance_components.push(issuance_project_component::Model {
+        id: issuance_component_id,
+        issuance_id: issuance_id.to_string(),
+        project_component_id: component.id.clone(),
+        amount: amount_f64,
+        is_issued: true,
+        transaction_id: Some(transaction_id),
+    });
+}
+
+fn build_rows() -> Result<SeedRows, JsValue> {
+    let mut tenants = vec![
+        tenant::Model {
+            id: MAIN_TENANT_ID.to_string(),
+            title: "Main Company".to_string(),
+        },
+        tenant::Model {
+            id: POLLUTING_TENANT_ID.to_string(),
+            title: "Polluting Company".to_string(),
+        },
+    ];
+    // Keep deterministic ordering while avoiding unused-mut warnings.
+    tenants.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let categories = vec![
+        carbon_category::Model {
+            id: CATEGORY_AVOIDANCE_ID.to_string(),
+            name: "avoidance".to_string(),
+        },
+        carbon_category::Model {
+            id: CATEGORY_REMOVAL_ID.to_string(),
+            name: "removal".to_string(),
+        },
+    ];
+
+    let mut accounts = Vec::new();
+    let mut tenant_accounts = Vec::new();
+    let tenant_specs = [
+        (MAIN_TENANT_ID, "main", "Main Company"),
+        (POLLUTING_TENANT_ID, "polluting", "Polluting Company"),
+    ];
+    let category_specs = [
+        (CATEGORY_AVOIDANCE_ID, "avoidance"),
+        (CATEGORY_REMOVAL_ID, "removal"),
+    ];
+
+    for (tenant_id, tenant_slug, tenant_title) in tenant_specs {
+        for (category_id, category_name) in category_specs {
+            let holding_id = format!("account-holding-{}-{}", tenant_slug, category_name);
+            let retirement_id = format!("account-retirement-{}-{}", tenant_slug, category_name);
+
+            accounts.push(account::Model {
+                id: holding_id.clone(),
+                tenant_id: tenant_id.to_string(),
+                title: format!("Holding - {} - {}", category_name, tenant_title),
+            });
+            accounts.push(account::Model {
+                id: retirement_id.clone(),
+                tenant_id: tenant_id.to_string(),
+                title: format!("Retirement - {} - {}", category_name, tenant_title),
+            });
+            tenant_accounts.push(tenant_carbon_category_account::Model {
+                id: format!("tenant-category-{}-{}", tenant_slug, category_name),
+                tenant_id: tenant_id.to_string(),
+                carbon_category_id: category_id.to_string(),
+                holding_account_id: holding_id,
+                retired_account_id: retirement_id,
+            });
+        }
+    }
+
+    let comp1_area = rectangle(-2.78, -2.73, 111.92, 111.98);
+    let comp2_area = rectangle(1.45, 1.50, 116.70, 116.76);
+
+    let comp1_id = "component-forest-1";
+    let comp2_id = "component-forest-2";
+    let comp1_source_id = "account-source-forest-1";
+    let comp2_source_id = "account-source-forest-2";
+
+    accounts.push(account::Model {
+        id: comp1_source_id.to_string(),
+        tenant_id: MAIN_TENANT_ID.to_string(),
+        title: "Source - Dummy Forestation Component 1 - Main Company".to_string(),
+    });
+    accounts.push(account::Model {
+        id: comp2_source_id.to_string(),
+        tenant_id: MAIN_TENANT_ID.to_string(),
+        title: "Source - Dummy Forestation Component 2 - Main Company".to_string(),
+    });
+
+    let users = vec![
+        user::Model {
+            id: "user-admin-main".to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            name: "Admin of Main Company".to_string(),
+            username: "admin-main-company".to_string(),
+        },
+        user::Model {
+            id: "user-admin-polluting".to_string(),
+            tenant_id: POLLUTING_TENANT_ID.to_string(),
+            name: "Admin of Polluting Company".to_string(),
+            username: "admin-polluting-company".to_string(),
+        },
+    ];
+
+    let groups = vec![
+        group::Model {
+            id: "group-superuser".to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            title: "Superuser".to_string(),
+        },
+        group::Model {
+            id: "group-admin".to_string(),
+            tenant_id: POLLUTING_TENANT_ID.to_string(),
+            title: "Admin".to_string(),
+        },
+    ];
+
+    let mut group_roles = Vec::new();
+    for role in group_role::Role::ALL {
+        group_roles.push(group_role::Model {
+            id: format!("role-superuser-{}", role.as_str()),
+            group_id: "group-superuser".to_string(),
+            role,
+        });
+    }
+    for role in [
+        group_role::Role::Analytic,
+        group_role::Role::CreditMoveToOtherTenant,
+        group_role::Role::CreditRetire,
+    ] {
+        group_roles.push(group_role::Model {
+            id: format!("role-admin-{}", role.as_str()),
+            group_id: "group-admin".to_string(),
+            role,
+        });
+    }
+
+    let user_groups = vec![
+        user_group::Model {
+            id: "user-group-admin-main".to_string(),
+            group_id: "group-superuser".to_string(),
+            user_id: "user-admin-main".to_string(),
+        },
+        user_group::Model {
+            id: "user-group-admin-polluting".to_string(),
+            group_id: "group-admin".to_string(),
+            user_id: "user-admin-polluting".to_string(),
+        },
+    ];
+
+    let projects = vec![project::Model {
+        id: "project-dummy-forestation".to_string(),
+        tenant_id: MAIN_TENANT_ID.to_string(),
+        name: "Dummy Forestation".to_string(),
+    }];
+
+    let project_components = vec![
+        project_component::Model {
+            id: comp1_id.to_string(),
+            project_id: "project-dummy-forestation".to_string(),
+            carbon_category_id: CATEGORY_REMOVAL_ID.to_string(),
+            source_account_id: comp1_source_id.to_string(),
+            name: "Dummy Forestation Component 1".to_string(),
+            area: comp1_area.clone(),
+        },
+        project_component::Model {
+            id: comp2_id.to_string(),
+            project_id: "project-dummy-forestation".to_string(),
+            carbon_category_id: CATEGORY_REMOVAL_ID.to_string(),
+            source_account_id: comp2_source_id.to_string(),
+            name: "Dummy Forestation Component 2".to_string(),
+            area: comp2_area.clone(),
+        },
+    ];
+
+    let mut rng = Rng::new(0xC0FFEE_1234_5678);
+    let a_areas = generate_subareas(&comp1_area, &mut rng);
+    let b_areas = generate_subareas(&comp2_area, &mut rng);
+
+    let a_initial: Vec<i64> = (0..10).map(|_| rng.range_i64(10_000, 40_000)).collect();
+    let mut order: Vec<usize> = (0..10).collect();
+    rng.shuffle(&mut order);
+    let mut revised_indices = order[..3].to_vec();
+    revised_indices.sort_unstable();
+
+    let mut a_revised: Vec<Option<i64>> = vec![None; 10];
+    for &index in &revised_indices {
+        let original = a_initial[index];
+        let factor = rng.range_f64(0.60, 0.85);
+        let mut revised = (original as f64 * factor) as i64;
+        if revised >= original {
+            revised = original - 1;
+        }
+        if revised < 1 {
+            revised = 1;
+        }
+        a_revised[index] = Some(revised);
+    }
+
+    let b_previous: Vec<i64> = (0..10).map(|_| rng.range_i64(10_000, 40_000)).collect();
+
+    let a_current: Vec<i64> = a_initial
+        .iter()
+        .map(|&previous| {
+            let increase = rng.range_i64(previous / 10, previous * 3 / 10);
+            previous + increase.max(1)
+        })
+        .collect();
+    let b_current: Vec<i64> = b_previous
+        .iter()
+        .map(|&previous| {
+            let increase = rng.range_i64(previous / 10, previous * 3 / 10);
+            previous + increase.max(1)
+        })
+        .collect();
+
+    let mut datasets = vec![
+        dataset::Model {
+            id: "dataset-1".to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            name: "Dummy Forestation - November 2026".to_string(),
+            created: NOW_MINUS_ONE_MONTH.to_string(),
+        },
+        dataset::Model {
+            id: "dataset-2".to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            name: "Dummy Forestation - December 2026".to_string(),
+            created: NOW.to_string(),
+        },
+    ];
+    datasets.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let mut data_rows = Vec::new();
+    let mut data_histories = Vec::new();
+    let mut file1_records = Vec::new();
+    let mut file2_records = Vec::new();
+
+    // Dataset 1: initial A readings for the previous month.
+    for index in 0..10 {
+        let data_id = format!("data-a-prev-{}", index);
+        data_rows.push(data::Model {
+            id: data_id.clone(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            effective_at: PREVIOUS_EFFECTIVE_AT.to_string(),
+        });
+        let volume = a_initial[index];
+        data_histories.push(data_history::Model {
+            id: format!("history-a-prev-{}-initial", index),
+            data_id: data_id.clone(),
+            dataset_file_id: "dataset-file-1".to_string(),
+            data: data_history::Data::TreeVolume {
+                volume: Decimal::from(volume),
+                area: a_areas[index].clone(),
+            },
+            created: NOW_MINUS_ONE_MONTH.to_string(),
+        });
+        file1_records.push(json!({
+            "effective_at": PREVIOUS_EFFECTIVE_AT,
+            "volume": volume,
+            "area": a_areas[index],
+        }));
+
+        if let Some(revised) = a_revised[index] {
+            data_histories.push(data_history::Model {
+                id: format!("history-a-prev-{}-revision", index),
+                data_id: data_id.clone(),
+                dataset_file_id: "dataset-file-2".to_string(),
+                data: data_history::Data::TreeVolume {
+                    volume: Decimal::from(revised),
+                    area: a_areas[index].clone(),
+                },
+                created: NOW.to_string(),
+            });
+            file2_records.push(json!({
+                "effective_at": PREVIOUS_EFFECTIVE_AT,
+                "volume": revised,
+                "area": a_areas[index],
+            }));
+        }
+    }
+
+    // Dataset 2, previous-month effective: B readings (late arriving data).
+    for index in 0..10 {
+        let data_id = format!("data-b-prev-{}", index);
+        data_rows.push(data::Model {
+            id: data_id.clone(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            effective_at: PREVIOUS_EFFECTIVE_AT.to_string(),
+        });
+        let volume = b_previous[index];
+        data_histories.push(data_history::Model {
+            id: format!("history-b-prev-{}-initial", index),
+            data_id,
+            dataset_file_id: "dataset-file-2".to_string(),
+            data: data_history::Data::TreeVolume {
+                volume: Decimal::from(volume),
+                area: b_areas[index].clone(),
+            },
+            created: NOW.to_string(),
+        });
+        file2_records.push(json!({
+            "effective_at": PREVIOUS_EFFECTIVE_AT,
+            "volume": volume,
+            "area": b_areas[index],
+        }));
+    }
+
+    // Dataset 2, current-month effective: A and B readings higher than before.
+    for index in 0..10 {
+        let data_id = format!("data-a-current-{}", index);
+        data_rows.push(data::Model {
+            id: data_id.clone(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            effective_at: CURRENT_EFFECTIVE_AT.to_string(),
+        });
+        let volume = a_current[index];
+        data_histories.push(data_history::Model {
+            id: format!("history-a-current-{}-initial", index),
+            data_id,
+            dataset_file_id: "dataset-file-2".to_string(),
+            data: data_history::Data::TreeVolume {
+                volume: Decimal::from(volume),
+                area: a_areas[index].clone(),
+            },
+            created: NOW.to_string(),
+        });
+        file2_records.push(json!({
+            "effective_at": CURRENT_EFFECTIVE_AT,
+            "volume": volume,
+            "area": a_areas[index],
+        }));
+
+        let b_data_id = format!("data-b-current-{}", index);
+        data_rows.push(data::Model {
+            id: b_data_id.clone(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            effective_at: CURRENT_EFFECTIVE_AT.to_string(),
+        });
+        let b_volume = b_current[index];
+        data_histories.push(data_history::Model {
+            id: format!("history-b-current-{}-initial", index),
+            data_id: b_data_id,
+            dataset_file_id: "dataset-file-2".to_string(),
+            data: data_history::Data::TreeVolume {
+                volume: Decimal::from(b_volume),
+                area: b_areas[index].clone(),
+            },
+            created: NOW.to_string(),
+        });
+        file2_records.push(json!({
+            "effective_at": CURRENT_EFFECTIVE_AT,
+            "volume": b_volume,
+            "area": b_areas[index],
+        }));
+    }
+
+    let dataset_files = vec![
+        dataset_file::Model {
+            id: "dataset-file-1".to_string(),
+            dataset_id: "dataset-1".to_string(),
+            file: file_json(&file1_records)?,
+            format_version: FORMAT_VERSION.to_string(),
+        },
+        dataset_file::Model {
+            id: "dataset-file-2".to_string(),
+            dataset_id: "dataset-2".to_string(),
+            file: file_json(&file2_records)?,
+            format_version: FORMAT_VERSION.to_string(),
+        },
+    ];
+
+    let reports = vec![
+        report::Model {
+            id: REPORT_1_ID.to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            period_start: "2026-11-01".to_string(),
+            period_end: "2026-11-30".to_string(),
+            algorithm_version: report::AlgorithmVersion::DummySum,
+            created: REPORT_1_CREATED.to_string(),
+        },
+        report::Model {
+            id: REPORT_2_ID.to_string(),
+            tenant_id: MAIN_TENANT_ID.to_string(),
+            period_start: "2026-12-01".to_string(),
+            period_end: "2026-12-31".to_string(),
+            algorithm_version: report::AlgorithmVersion::DummySum,
+            created: REPORT_2_CREATED.to_string(),
+        },
+    ];
+
+    let holding_accounts: HashMap<(String, String), String> = tenant_accounts
+        .iter()
+        .map(|account| {
+            (
+                (
+                    account.tenant_id.clone(),
+                    account.carbon_category_id.clone(),
+                ),
+                account.holding_account_id.clone(),
+            )
+        })
+        .collect();
+
+    let mut issuances = Vec::new();
+    let mut issuance_components = Vec::new();
+    let mut transactions = Vec::new();
+    let mut balances: HashMap<String, Decimal> = HashMap::new();
+
+    let volume_report1 = algorithm::volume_by_component_for_period(
+        &data_rows,
+        &data_histories,
+        &project_components,
+        REPORT_1_CREATED,
+        "2026-11-01",
+        "2026-11-30",
+    );
+    let mut report1_issued: HashMap<String, Decimal> = HashMap::new();
+    let mut report1_has_rows = false;
+    for component in &project_components {
+        let volume = volume_report1
+            .get(&component.id)
+            .copied()
+            .unwrap_or_default();
+        let amount = algorithm::credits(report::AlgorithmVersion::DummySum, volume);
+        let holding_id = holding_accounts
+            .get(&(
+                MAIN_TENANT_ID.to_string(),
+                component.carbon_category_id.clone(),
+            ))
+            .cloned()
+            .unwrap_or_else(|| REMOVAL_HOLDING_MAIN_ID.to_string());
+        push_issuance_component(
+            ISSUANCE_1_ID,
+            REPORT_1_ID,
+            component,
+            amount,
+            REPORT_1_CREATED,
+            &holding_id,
+            &mut issuances,
+            &mut issuance_components,
+            &mut transactions,
+            &mut balances,
+            &mut report1_has_rows,
+        );
+        report1_issued.insert(component.id.clone(), amount);
+    }
+
+    let previous_volume_report2 = algorithm::volume_by_component_for_period(
+        &data_rows,
+        &data_histories,
+        &project_components,
+        REPORT_2_CREATED,
+        "2026-11-01",
+        "2026-11-30",
+    );
+    let current_volume_report2 = algorithm::volume_by_component_for_period(
+        &data_rows,
+        &data_histories,
+        &project_components,
+        REPORT_2_CREATED,
+        "2026-12-01",
+        "2026-12-31",
+    );
+
+    let mut report2_has_rows = false;
+    for component in &project_components {
+        let previous_volume = previous_volume_report2
+            .get(&component.id)
+            .copied()
+            .unwrap_or_default();
+        let current_volume = current_volume_report2
+            .get(&component.id)
+            .copied()
+            .unwrap_or_default();
+        let previously_issued = report1_issued
+            .get(&component.id)
+            .copied()
+            .unwrap_or_default();
+
+        // Normal monthly issuance is the current volume minus the latest
+        // (corrected) previous-month volume. If later data changed an older
+        // effective date, the difference between what was already issued and
+        // the corrected amount is added/subtracted too.
+        let normal = algorithm::credits(
+            report::AlgorithmVersion::DummySum,
+            current_volume - previous_volume,
+        );
+        let correction = algorithm::credits(report::AlgorithmVersion::DummySum, previous_volume)
+            - previously_issued;
+        let amount = normal + correction;
+
+        let holding_id = holding_accounts
+            .get(&(
+                MAIN_TENANT_ID.to_string(),
+                component.carbon_category_id.clone(),
+            ))
+            .cloned()
+            .unwrap_or_else(|| REMOVAL_HOLDING_MAIN_ID.to_string());
+        push_issuance_component(
+            ISSUANCE_2_ID,
+            REPORT_2_ID,
+            component,
+            amount,
+            REPORT_2_CREATED,
+            &holding_id,
+            &mut issuances,
+            &mut issuance_components,
+            &mut transactions,
+            &mut balances,
+            &mut report2_has_rows,
+        );
+    }
+
+    // Transfer 60% of Main Company's holding balance per category to the same
+    // category holding account at Polluting Company.
+    for main_account in tenant_accounts
+        .iter()
+        .filter(|account| account.tenant_id == MAIN_TENANT_ID)
+    {
+        let balance = balances
+            .get(&main_account.holding_account_id)
+            .copied()
+            .unwrap_or_default();
+        if balance <= Decimal::ZERO {
+            continue;
+        }
+
+        let Some(polluting_account) = tenant_accounts.iter().find(|account| {
+            account.tenant_id == POLLUTING_TENANT_ID
+                && account.carbon_category_id == main_account.carbon_category_id
+        }) else {
+            continue;
+        };
+
+        let transfer_amount = balance * Decimal::new(6, 1);
+        let transfer_amount_f64 = transfer_amount.to_f64().unwrap_or_default();
+        transactions.push(transaction::Model {
+            id: format!("transaction-transfer-{}", main_account.carbon_category_id),
+            debit_to: polluting_account.holding_account_id.clone(),
+            credit_from: main_account.holding_account_id.clone(),
+            amount: transfer_amount_f64,
+            created: TRANSFER_CREATED.to_string(),
+        });
+        *balances
+            .entry(polluting_account.holding_account_id.clone())
+            .or_default() += transfer_amount;
+        *balances
+            .entry(main_account.holding_account_id.clone())
+            .or_default() -= transfer_amount;
+    }
+
+    Ok(SeedRows {
+        tenants,
+        categories,
+        accounts,
+        tenant_accounts,
+        users,
+        groups,
+        group_roles,
+        user_groups,
+        projects,
+        project_components,
+        datasets,
+        dataset_files,
+        data_rows,
+        data_histories,
+        reports,
+        issuances,
+        issuance_components,
+        transactions,
+    })
+}
+
+async fn add_rows<T: Serialize>(
+    tx: &Transaction<'_>,
+    store_name: &str,
+    rows: &[T],
+) -> Result<(), JsValue> {
+    let store = tx.object_store(store_name).map_err(to_js)?;
+    for row in rows {
+        store
+            .add(row)
+            .serde()
+            .map_err(to_js)?
+            .await
+            .map_err(to_js)?;
+    }
+    Ok(())
+}
+
+/// `POST /seed` — populate the demo data once. Calling it again is a no-op.
+#[wasm_bindgen(js_name = seed)]
+pub async fn seed() -> Result<(), JsValue> {
+    let db = connection().await?;
+
+    {
+        let tx = db.transaction(tenant::STORE.name).build().map_err(to_js)?;
+        let store = tx.object_store(tenant::STORE.name).map_err(to_js)?;
+        let existing: Option<tenant::Model> = store
+            .get(MAIN_TENANT_ID.to_string())
+            .serde()
+            .map_err(to_js)?
+            .await
+            .map_err(to_js)?;
+        if existing.is_some() {
+            return Ok(());
+        }
+    }
+
+    let rows = build_rows()?;
+    let store_names: Vec<&str> = entity::ALL.iter().map(|def| def.name).collect();
+    let tx = db
+        .transaction(store_names)
+        .with_mode(TransactionMode::Readwrite)
+        .build()
+        .map_err(to_js)?;
+
+    add_rows(&tx, tenant::STORE.name, &rows.tenants).await?;
+    add_rows(
+        &tx,
+        tenant_carbon_category_account::STORE.name,
+        &rows.tenant_accounts,
+    )
+    .await?;
+    add_rows(&tx, project::STORE.name, &rows.projects).await?;
+    add_rows(&tx, carbon_category::STORE.name, &rows.categories).await?;
+    add_rows(&tx, project_component::STORE.name, &rows.project_components).await?;
+    add_rows(&tx, user::STORE.name, &rows.users).await?;
+    add_rows(&tx, group::STORE.name, &rows.groups).await?;
+    add_rows(&tx, group_role::STORE.name, &rows.group_roles).await?;
+    add_rows(&tx, user_group::STORE.name, &rows.user_groups).await?;
+    add_rows(&tx, dataset::STORE.name, &rows.datasets).await?;
+    add_rows(&tx, dataset_file::STORE.name, &rows.dataset_files).await?;
+    add_rows(&tx, data::STORE.name, &rows.data_rows).await?;
+    add_rows(&tx, data_history::STORE.name, &rows.data_histories).await?;
+    add_rows(&tx, report::STORE.name, &rows.reports).await?;
+    add_rows(&tx, account::STORE.name, &rows.accounts).await?;
+    add_rows(&tx, issuance::STORE.name, &rows.issuances).await?;
+    add_rows(
+        &tx,
+        issuance_project_component::STORE.name,
+        &rows.issuance_components,
+    )
+    .await?;
+    add_rows(&tx, transaction::STORE.name, &rows.transactions).await?;
+
+    tx.commit().await.map_err(to_js)?;
+
+    Ok(())
+}
