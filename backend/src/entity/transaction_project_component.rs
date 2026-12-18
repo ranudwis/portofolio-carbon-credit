@@ -22,7 +22,7 @@ pub struct Model {
     pub debit_to: String,
     /// `account_project_component` debited by this line.
     pub credit_from: String,
-    pub amount: f64,
+    pub amount: u32,
 }
 
 /// Columns of `transaction_project_component`.

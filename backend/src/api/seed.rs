@@ -28,6 +28,7 @@ const NOW_MINUS_ONE_MONTH: &str = "2026-11-17T17:50:00+07:00";
 const REPORT_1_CREATED: &str = "2026-11-17T18:00:00+07:00";
 const REPORT_2_CREATED: &str = "2026-12-17T18:00:00+07:00";
 const TRANSFER_CREATED: &str = "2026-12-17T18:05:00+07:00";
+const RETIRE_CREATED: &str = "2026-12-17T18:10:00+07:00";
 
 const MAIN_TENANT_ID: &str = "tenant-main";
 const POLLUTING_TENANT_ID: &str = "tenant-polluting";
@@ -40,6 +41,7 @@ const MAIN_RETIRED_ACCOUNT_ID: &str = "account-retired-main";
 const POLLUTING_HOLDING_ACCOUNT_ID: &str = "account-holding-polluting";
 const POLLUTING_RETIRED_ACCOUNT_ID: &str = "account-retired-polluting";
 const TRANSFER_TRANSACTION_ID: &str = "transaction-transfer";
+const RETIRE_TRANSACTION_ID: &str = "transaction-retire";
 
 const REPORT_1_ID: &str = "report-2026-11";
 const REPORT_2_ID: &str = "report-2026-12";
@@ -79,7 +81,7 @@ struct LedgerSeed {
     issuance_components: Vec<issuance_project_component::Model>,
     transactions: Vec<transaction::Model>,
     transaction_components: Vec<transaction_project_component::Model>,
-    balances: HashMap<String, Decimal>,
+    balances: HashMap<String, u32>,
 }
 
 impl LedgerSeed {
@@ -119,18 +121,18 @@ impl LedgerSeed {
         id: &str,
         credit_from: &str,
         debit_to: &str,
-        amount: Decimal,
+        amount: u32,
     ) {
-        let amount_f64 = amount.to_f64().unwrap_or_default();
         *self.balances.entry(debit_to.to_string()).or_default() += amount;
-        *self.balances.entry(credit_from.to_string()).or_default() -= amount;
+        let credit = self.balances.entry(credit_from.to_string()).or_default();
+        *credit = credit.saturating_sub(amount);
         self.transaction_components
             .push(transaction_project_component::Model {
                 id: id.to_string(),
                 transaction_id: transaction_id.to_string(),
                 debit_to: debit_to.to_string(),
                 credit_from: credit_from.to_string(),
-                amount: amount_f64,
+                amount,
             });
     }
 }
@@ -250,18 +252,25 @@ fn file_json(records: &[Value]) -> Result<Vec<u8>, JsValue> {
     serde_json::to_vec_pretty(&value).map_err(to_js)
 }
 
+fn floored_credits(version: report::AlgorithmVersion, volume: Decimal) -> i64 {
+    algorithm::credits(version, volume)
+        .floor()
+        .to_i64()
+        .unwrap_or_default()
+}
+
 fn push_issuance_component(
     issuance_id: &str,
     report_id: &str,
     tenant_id: &str,
     holding_account_id: &str,
     component: &project_component::Model,
-    amount: Decimal,
+    amount: u32,
     created: &str,
     ledger: &mut LedgerSeed,
     issuance_created: &mut bool,
 ) {
-    if amount <= Decimal::ZERO {
+    if amount == 0 {
         return;
     }
 
@@ -273,7 +282,6 @@ fn push_issuance_component(
         *issuance_created = true;
     }
 
-    let amount_f64 = amount.to_f64().unwrap_or_default();
     let transaction_id = format!("transaction-{}-{}", issuance_id, component.id);
     let issuance_component_id = format!("ipc-{}-{}", issuance_id, component.id);
     let source_account_id = format!("account-source-{}-{}", issuance_id, component.id);
@@ -286,6 +294,7 @@ fn push_issuance_component(
 
     let source_apc_id = ledger.ensure_account_component(&source_account_id, &component.id);
     let holding_apc_id = ledger.ensure_account_component(holding_account_id, &component.id);
+    *ledger.balances.entry(source_apc_id.clone()).or_default() += amount;
 
     ledger.transactions.push(transaction::Model {
         id: transaction_id.clone(),
@@ -304,7 +313,7 @@ fn push_issuance_component(
             id: issuance_component_id,
             issuance_id: issuance_id.to_string(),
             project_component_id: component.id.clone(),
-            amount: amount_f64,
+            amount,
             account_id: source_account_id,
             is_issued: true,
             transaction_id: Some(transaction_id),
@@ -684,14 +693,15 @@ fn build_rows() -> Result<SeedRows, JsValue> {
         "2026-11-01",
         "2026-11-30",
     );
-    let mut report1_issued: HashMap<String, Decimal> = HashMap::new();
+    let mut report1_issued: HashMap<String, u32> = HashMap::new();
     let mut report1_has_rows = false;
     for component in &project_components {
         let volume = volume_report1
             .get(&component.id)
             .copied()
             .unwrap_or_default();
-        let amount = algorithm::credits(report::AlgorithmVersion::DummySum, volume);
+        let amount = u32::try_from(floored_credits(report::AlgorithmVersion::DummySum, volume))
+            .unwrap_or_default();
         push_issuance_component(
             ISSUANCE_1_ID,
             REPORT_1_ID,
@@ -741,26 +751,29 @@ fn build_rows() -> Result<SeedRows, JsValue> {
         // Normal monthly issuance is the current volume minus the latest
         // (corrected) previous-month volume. If later data changed an older
         // effective date, the difference between what was already issued and
-        // the corrected amount is added/subtracted too.
-        let normal = algorithm::credits(
+        // the corrected amount is added/subtracted too. Every credit
+        // calculation is rounded down to a whole credit.
+        let normal = floored_credits(
             report::AlgorithmVersion::DummySum,
             current_volume - previous_volume,
         );
-        let correction = algorithm::credits(report::AlgorithmVersion::DummySum, previous_volume)
-            - previously_issued;
+        let correction = floored_credits(report::AlgorithmVersion::DummySum, previous_volume)
+            - i64::from(previously_issued);
         let amount = normal + correction;
 
-        push_issuance_component(
-            ISSUANCE_2_ID,
-            REPORT_2_ID,
-            MAIN_TENANT_ID,
-            MAIN_HOLDING_ACCOUNT_ID,
-            component,
-            amount,
-            REPORT_2_CREATED,
-            &mut ledger,
-            &mut report2_has_rows,
-        );
+        if amount > 0 {
+            push_issuance_component(
+                ISSUANCE_2_ID,
+                REPORT_2_ID,
+                MAIN_TENANT_ID,
+                MAIN_HOLDING_ACCOUNT_ID,
+                component,
+                u32::try_from(amount).unwrap_or_default(),
+                REPORT_2_CREATED,
+                &mut ledger,
+                &mut report2_has_rows,
+            );
+        }
     }
 
     // Transfer 60% of Main Company's holding balance per project component to
@@ -777,13 +790,16 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             .get(&main_apc_id)
             .copied()
             .unwrap_or_default();
-        if balance <= Decimal::ZERO {
+        if balance == 0 {
             continue;
         }
 
         let polluting_apc_id =
             ledger.ensure_account_component(POLLUTING_HOLDING_ACCOUNT_ID, &component.id);
-        let transfer_amount = balance * Decimal::new(6, 1);
+        let transfer_amount = (u64::from(balance) * 60 / 100) as u32;
+        if transfer_amount == 0 {
+            continue;
+        }
         transfer_lines.push((
             component.id.clone(),
             main_apc_id,
@@ -801,6 +817,53 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             ledger.add_transaction_component(
                 TRANSFER_TRANSACTION_ID,
                 &format!("tpc-{}-{}", TRANSFER_TRANSACTION_ID, component_id),
+                &credit_from,
+                &debit_to,
+                amount,
+            );
+        }
+    }
+
+    // Retire 25% of Main Company's remaining holding balance per project
+    // component, moving it into the tenant's retired account.
+    let mut retire_lines = Vec::new();
+    for component in &project_components {
+        let key = (MAIN_HOLDING_ACCOUNT_ID.to_string(), component.id.clone());
+        let Some(main_apc_id) = ledger.apc_by_key.get(&key).cloned() else {
+            continue;
+        };
+        let balance = ledger
+            .balances
+            .get(&main_apc_id)
+            .copied()
+            .unwrap_or_default();
+        if balance == 0 {
+            continue;
+        }
+
+        let retired_apc_id =
+            ledger.ensure_account_component(MAIN_RETIRED_ACCOUNT_ID, &component.id);
+        let retire_amount = (u64::from(balance) * 25 / 100) as u32;
+        if retire_amount == 0 {
+            continue;
+        }
+        retire_lines.push((
+            component.id.clone(),
+            main_apc_id,
+            retired_apc_id,
+            retire_amount,
+        ));
+    }
+
+    if !retire_lines.is_empty() {
+        ledger.transactions.push(transaction::Model {
+            id: RETIRE_TRANSACTION_ID.to_string(),
+            created: RETIRE_CREATED.to_string(),
+        });
+        for (component_id, credit_from, debit_to, amount) in retire_lines {
+            ledger.add_transaction_component(
+                RETIRE_TRANSACTION_ID,
+                &format!("tpc-{}-{}", RETIRE_TRANSACTION_ID, component_id),
                 &credit_from,
                 &debit_to,
                 amount,

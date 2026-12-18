@@ -5,6 +5,8 @@
 //! Each function calls [`crate::db::connection`] itself and opens a short
 //! transaction, so endpoints stay independent of each other.
 
+pub mod overview;
+pub mod project;
 pub mod reset;
 pub mod seed;
 pub mod tenant;

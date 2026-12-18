@@ -19,7 +19,7 @@ pub struct Model {
     pub id: String,
     pub issuance_id: String,
     pub project_component_id: String,
-    pub amount: f64,
+    pub amount: u32,
     pub account_id: String,
     pub is_issued: bool,
     pub transaction_id: Option<String>,

@@ -101,17 +101,11 @@ async fn all_rows<T: DeserializeOwned>(db: &Database, store_name: &str) -> Vec<T
     rows.collect::<Result<Vec<_>, _>>().expect("rows")
 }
 
-fn credits(volume: Decimal) -> f64 {
+fn credits(volume: Decimal) -> u32 {
     (volume * Decimal::new(5, 1) * Decimal::new(367, 2))
-        .to_f64()
-        .expect("f64")
-}
-
-fn assert_close(left: f64, right: f64) {
-    assert!(
-        (left - right).abs() < 1e-4,
-        "expected {left} to be close to {right}"
-    );
+        .floor()
+        .to_u32()
+        .expect("u32")
 }
 
 #[wasm_bindgen_test]
@@ -195,10 +189,10 @@ async fn seed_populates_demo_data_and_adjustments() {
         vec!["avoidance", "removal"]
     );
     assert_eq!(accounts.len(), 7);
-    assert_eq!(account_components.len(), 7);
+    assert_eq!(account_components.len(), 9);
     assert_eq!(users.len(), 2);
     assert_eq!(groups.len(), 2);
-    assert_eq!(group_roles.len(), 8);
+    assert_eq!(group_roles.len(), 9);
     assert_eq!(user_groups.len(), 2);
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].name, "Dummy Forestation");
@@ -216,8 +210,8 @@ async fn seed_populates_demo_data_and_adjustments() {
     assert_eq!(reports.len(), 2);
     assert_eq!(issuances.len(), 2);
     assert_eq!(issuance_rows.len(), 3);
-    assert_eq!(transactions.len(), 4);
-    assert_eq!(transaction_components.len(), 5);
+    assert_eq!(transactions.len(), 5);
+    assert_eq!(transaction_components.len(), 7);
 
     // Groups and role sets.
     let group_by_title: HashMap<_, _> = groups
@@ -232,8 +226,9 @@ async fn seed_populates_demo_data_and_adjustments() {
         .filter(|row| row.group_id == "group-superuser")
         .map(|row| row.role)
         .collect();
-    assert_eq!(superuser_roles.len(), 5);
+    assert_eq!(superuser_roles.len(), 6);
     assert!(superuser_roles.contains(&group_role::Role::IssuanceCreate));
+    assert!(superuser_roles.contains(&group_role::Role::ProjectComponentManage));
     let admin_roles: HashSet<_> = group_roles
         .iter()
         .filter(|row| row.group_id == "group-admin")
@@ -245,6 +240,7 @@ async fn seed_populates_demo_data_and_adjustments() {
     assert!(admin_roles.contains(&group_role::Role::CreditRetire));
     assert!(!admin_roles.contains(&group_role::Role::ReportCreate));
     assert!(!admin_roles.contains(&group_role::Role::IssuanceCreate));
+    assert!(!admin_roles.contains(&group_role::Role::ProjectComponentManage));
 
     // Tenant holding/retired accounts and project-component traceability.
     for tenant in &tenants {
@@ -294,11 +290,13 @@ async fn seed_populates_demo_data_and_adjustments() {
         initial_a_sum += volume;
     }
     assert_eq!(initial_a.len(), 10);
+    let mut revised_a_sum = initial_a_sum;
     let mut revisions = 0;
     for history in histories.iter().filter(|h| h.id.ends_with("-revision")) {
         let data_history::Data::TreeVolume { volume, .. } = history.data;
         let original = initial_a.get(&history.data_id).expect("original volume");
         assert!(volume < *original);
+        revised_a_sum += volume - *original;
         revisions += 1;
     }
     assert_eq!(revisions, 3);
@@ -332,17 +330,17 @@ async fn seed_populates_demo_data_and_adjustments() {
         .find(|issuance| issuance.report_id == "report-2026-12")
         .expect("report 2 issuance");
 
-    let report1_amount: f64 = issuance_rows
+    let report1_amount: u32 = issuance_rows
         .iter()
         .filter(|row| row.issuance_id == report1_issuance.id)
         .map(|row| row.amount)
         .sum();
-    let report2_amount: f64 = issuance_rows
+    let report2_amount: u32 = issuance_rows
         .iter()
         .filter(|row| row.issuance_id == report2_issuance.id)
         .map(|row| row.amount)
         .sum();
-    let report2_component1: f64 = issuance_rows
+    let report2_component1: u32 = issuance_rows
         .iter()
         .filter(|row| {
             row.issuance_id == report2_issuance.id
@@ -350,7 +348,7 @@ async fn seed_populates_demo_data_and_adjustments() {
         })
         .map(|row| row.amount)
         .sum();
-    let report2_component2: f64 = issuance_rows
+    let report2_component2: u32 = issuance_rows
         .iter()
         .filter(|row| {
             row.issuance_id == report2_issuance.id
@@ -359,10 +357,15 @@ async fn seed_populates_demo_data_and_adjustments() {
         .map(|row| row.amount)
         .sum();
 
-    assert_close(report1_amount, credits(initial_a_sum));
-    assert_close(report2_component1, credits(current_a_sum - initial_a_sum));
-    assert_close(report2_component2, credits(current_b_sum));
-    assert_close(report2_amount, report2_component1 + report2_component2);
+    assert_eq!(report1_amount, credits(initial_a_sum));
+    let expected_report2_component1 = credits(current_a_sum - revised_a_sum) as i64
+        + credits(revised_a_sum) as i64
+        - credits(initial_a_sum) as i64;
+    let expected_report2_component2 =
+        credits(current_b_sum - previous_b_sum) as i64 + credits(previous_b_sum) as i64;
+    assert_eq!(report2_component1 as i64, expected_report2_component1);
+    assert_eq!(report2_component2 as i64, expected_report2_component2);
+    assert_eq!(report2_amount, report2_component1 + report2_component2);
 
     // Every issuance component is issued, has its own source account, and is
     // linked to a transaction moving credits into the Main holding account.
@@ -392,15 +395,15 @@ async fn seed_populates_demo_data_and_adjustments() {
             .collect();
         assert_eq!(lines.len(), 1);
         let line = lines[0];
-        assert_close(line.amount, row.amount);
+        assert_eq!(line.amount, row.amount);
         let credit_apc = find_apc(&row.account_id, &row.project_component_id);
         let debit_apc = find_apc(&main_holding_id, &row.project_component_id);
         assert_eq!(line.credit_from, credit_apc.id);
         assert_eq!(line.debit_to, debit_apc.id);
     }
 
-    // Main Company keeps 40% and Polluting Company receives 60%, one line per
-    // project component inside a single transfer transaction.
+    // Main Company keeps 40% and Polluting Company receives 60% rounded down,
+    // one line per project component inside a single transfer transaction.
     let transfer_tx = transactions
         .iter()
         .find(|tx| tx.id == "transaction-transfer")
@@ -410,11 +413,20 @@ async fn seed_populates_demo_data_and_adjustments() {
         .filter(|line| line.transaction_id == transfer_tx.id)
         .collect();
     assert_eq!(transfer_lines.len(), 2);
-    let mut total_issued = 0.0;
+    let retire_tx = transactions
+        .iter()
+        .find(|tx| tx.id == "transaction-retire")
+        .expect("retire transaction");
+    let retire_lines: Vec<_> = transaction_components
+        .iter()
+        .filter(|line| line.transaction_id == retire_tx.id)
+        .collect();
+    assert_eq!(retire_lines.len(), 2);
+    let mut total_issued: u32 = 0;
     for component in &components {
         let main_apc = find_apc(&main_holding_id, &component.id);
         let polluting_apc = find_apc(&polluting_holding_id, &component.id);
-        let issued: f64 = transaction_components
+        let issued: u32 = transaction_components
             .iter()
             .filter(|line| line.debit_to == main_apc.id)
             .map(|line| line.amount)
@@ -424,13 +436,145 @@ async fn seed_populates_demo_data_and_adjustments() {
             .find(|line| line.credit_from == main_apc.id)
             .expect("component transfer line");
         assert_eq!(line.debit_to, polluting_apc.id);
-        assert_close(line.amount, issued * 0.6);
+        let expected_transfer = (u64::from(issued) * 60 / 100) as u32;
+        assert_eq!(line.amount, expected_transfer);
+        let retire_line = retire_lines
+            .iter()
+            .find(|line| line.credit_from == main_apc.id)
+            .expect("component retire line");
+        let remaining = issued - line.amount;
+        assert_eq!(retire_line.amount, (u64::from(remaining) * 25 / 100) as u32);
         total_issued += issued;
     }
-    assert_close(
-        total_issued,
-        credits(current_a_sum) + credits(current_b_sum),
+    let expected_total_issued = credits(current_a_sum - revised_a_sum) as i64
+        + credits(revised_a_sum) as i64
+        + credits(current_b_sum - previous_b_sum) as i64
+        + credits(previous_b_sum) as i64;
+    assert_eq!(total_issued as i64, expected_total_issued);
+}
+
+#[wasm_bindgen_test]
+async fn user_roles_and_project_map_endpoints() {
+    backend::api::seed::seed().await.expect("seed");
+
+    let main_roles = backend::api::user::list_user_roles("user-admin-main".to_string())
+        .await
+        .expect("main roles");
+    assert_eq!(main_roles.len(), 6);
+    assert!(main_roles
+        .iter()
+        .any(|role| role == "ProjectComponentManage"));
+
+    let polluting_roles = backend::api::user::list_user_roles("user-admin-polluting".to_string())
+        .await
+        .expect("polluting roles");
+    assert_eq!(polluting_roles.len(), 3);
+    assert!(!polluting_roles
+        .iter()
+        .any(|role| role == "ProjectComponentManage"));
+
+    assert!(
+        backend::api::user::list_user_roles("missing-user".to_string())
+            .await
+            .is_err()
     );
+
+    let main_map = backend::api::project::list_project_map("tenant-main".to_string())
+        .await
+        .expect("main project map");
+    assert_eq!(main_map.len(), 2);
+    assert!(main_map
+        .iter()
+        .all(|area| area.project_name == "Dummy Forestation"));
+    assert!(main_map
+        .iter()
+        .all(|area| area.carbon_category_name == "removal"));
+    assert!(main_map.iter().all(|area| area.area.len() == 4));
+
+    let polluting_map = backend::api::project::list_project_map("tenant-polluting".to_string())
+        .await
+        .expect("polluting project map");
+    assert!(polluting_map.is_empty());
+
+    assert!(
+        backend::api::project::list_project_map("missing-tenant".to_string())
+            .await
+            .is_err()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn overview_reconstructs_credit_positions_lots_and_movements() {
+    backend::api::seed::seed().await.expect("seed");
+
+    let main = backend::api::overview::get_overview("tenant-main".to_string())
+        .await
+        .expect("main overview");
+    let polluting = backend::api::overview::get_overview("tenant-polluting".to_string())
+        .await
+        .expect("polluting overview");
+
+    assert!(
+        backend::api::overview::get_overview("missing-tenant".to_string())
+            .await
+            .is_err()
+    );
+
+    let total_issued = main.holding_total + main.retired_total + polluting.holding_total;
+    assert!(total_issued > 0);
+    assert!((main.holding_total as f64 - total_issued as f64 * 0.3).abs() < 4.0);
+    assert!((main.retired_total as f64 - total_issued as f64 * 0.1).abs() < 4.0);
+    assert!((polluting.holding_total as f64 - total_issued as f64 * 0.6).abs() < 4.0);
+    assert_eq!(polluting.retired_total, 0);
+
+    let sum_holding: u32 = main.holding_lots.iter().map(|lot| lot.amount).sum();
+    let sum_retired: u32 = main.retired_lots.iter().map(|lot| lot.amount).sum();
+    assert_eq!(sum_holding, main.holding_total);
+    assert_eq!(sum_retired, main.retired_total);
+    assert!(!main.holding_lots.is_empty());
+    assert!(!main.retired_lots.is_empty());
+    assert!(main
+        .holding_lots
+        .iter()
+        .all(|lot| lot.project_name == "Dummy Forestation"
+            && lot.carbon_category_name == "removal"
+            && !lot.vintage.is_empty()
+            && !lot.report_id.is_empty()));
+
+    let main_kinds: Vec<&str> = main
+        .events
+        .iter()
+        .map(|event| event.kind.as_str())
+        .collect();
+    assert_eq!(
+        main_kinds,
+        vec!["issuance", "issuance", "transfer", "retirement"]
+    );
+    let last = main.events.last().expect("last event");
+    assert_eq!(last.holding_balance, main.holding_total);
+    assert_eq!(last.retired_balance, main.retired_total);
+    let transfer = main
+        .events
+        .iter()
+        .find(|event| event.kind == "transfer")
+        .expect("transfer event");
+    assert_eq!(transfer.counterparty, "Polluting Company");
+    assert!(transfer.holding_delta < 0);
+    let retirement = main
+        .events
+        .iter()
+        .find(|event| event.kind == "retirement")
+        .expect("retirement event");
+    assert!(retirement.holding_delta < 0);
+    assert!(retirement.retired_delta > 0);
+    assert!(!retirement.lines.is_empty());
+
+    assert_eq!(polluting.events.len(), 1);
+    let inflow = &polluting.events[0];
+    assert_eq!(inflow.kind, "transfer");
+    assert_eq!(inflow.counterparty, "Main Company");
+    assert!(inflow.holding_delta > 0);
+    assert_eq!(inflow.holding_balance, polluting.holding_total);
 }
 
 #[wasm_bindgen_test]
@@ -472,8 +616,8 @@ async fn reset_database_recreates_and_reseeds() {
     assert_eq!(tenants.len(), 2);
     assert!(!tenants.iter().any(|tenant| tenant.id == "tenant-marker"));
     let transactions: Vec<transaction::Model> = all_rows(&db, transaction::STORE.name).await;
-    assert_eq!(transactions.len(), 4);
+    assert_eq!(transactions.len(), 5);
     let lines: Vec<transaction_project_component::Model> =
         all_rows(&db, transaction_project_component::STORE.name).await;
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 7);
 }

@@ -30,6 +30,10 @@ Credits are tracked by category, such as durable capture, avoidance, or nature-b
 
 Carbon transactions are inspired by double-entry accounting. A `transaction` records the event and its creation time; its `transaction_project_component` lines each reference a debit `account_project_component`, a credit `account_project_component`, and an amount. A transfer can therefore carry one line per project component while still being one logical transaction.
 
+## Scope note
+
+Carbon credit serialization is not planned for this development.
+
 ## Resetting local data
 
 The login page has a **Reset database** button. It calls the backend `resetDatabase` endpoint, which deletes the browser's `carbon` IndexedDB database, recreates the schema, and re-seeds the demo data.

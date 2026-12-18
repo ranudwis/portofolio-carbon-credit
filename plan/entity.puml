@@ -127,7 +127,7 @@ entity issuance_project_component {
     id
     issuance_id
     project_component_id
-    amount
+    amount: unsigned integer
     account_id
     is_issued: bool
     transaction_id: Option<string>
@@ -147,7 +147,7 @@ entity transaction_project_component {
     transaction_id
     debit_to
     credit_from
-    amount
+    amount: unsigned integer
 }
 transaction ||--|{ transaction_project_component
 account_project_component ||--o{ transaction_project_component::debit_to

@@ -4,11 +4,19 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import LoginView from '@/views/LoginView.vue'
 import { useAuthStore } from '@/stores/auth'
-import { listTenants, listUsers, login, resetDatabase, seed } from '@/backend/pkg/backend'
+import {
+  listTenants,
+  listUsers,
+  listUserRoles,
+  login,
+  resetDatabase,
+  seed,
+} from '@/backend/pkg/backend'
 
 vi.mock('@/backend/pkg/backend', () => ({
   listTenants: vi.fn<() => unknown>(),
   listUsers: vi.fn<() => unknown>(),
+  listUserRoles: vi.fn<() => unknown>(),
   login: vi.fn<() => unknown>(),
   resetDatabase: vi.fn<() => unknown>(),
   seed: vi.fn<() => unknown>(),
@@ -71,6 +79,7 @@ describe('LoginView', () => {
     })
     vi.mocked(seed).mockResolvedValue(undefined)
     vi.mocked(resetDatabase).mockResolvedValue(undefined)
+    vi.mocked(listUserRoles).mockResolvedValue(['Analytic', 'ProjectComponentManage'])
   })
 
   afterEach(() => {
@@ -124,12 +133,14 @@ describe('LoginView', () => {
     await flushPromises()
 
     expect(login).toHaveBeenCalledWith('admin-main-company')
+    expect(listUserRoles).toHaveBeenCalledWith('user-admin-main')
     expect(useAuthStore().session).toEqual({
       id: 'user-admin-main',
       tenantId: 'tenant-main',
       tenantTitle: 'Main Company',
       name: 'Admin of Main Company',
       username: 'admin-main-company',
+      roles: ['Analytic', 'ProjectComponentManage'],
     })
     expect(JSON.parse(sessionStorage.getItem('carbon.session') ?? 'null')).toMatchObject({
       username: 'admin-main-company',

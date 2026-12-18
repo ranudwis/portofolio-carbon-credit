@@ -7,29 +7,76 @@ async function enterAdmin(page: Page) {
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 }
 
-test('register index opens a reserved section sheet and returns to overview', async ({ page }) => {
+test('overview shows credit position, movement ledger and the project map for ProjectComponentManage', async ({
+  page,
+}) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
   await enterAdmin(page)
 
-  await expect(page.getByRole('heading', { name: 'Register index' })).toBeVisible()
-  await expect(page.locator('.index-row')).toHaveCount(7)
-  await expect(page.locator('.section-head__meta')).toContainText('7 sections')
-  await expect(page.locator('.section-head__meta')).toContainText('0 wired')
+  await expect(page.getByRole('heading', { name: 'Credit position' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Holding credit' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Retired credit' })).toBeVisible()
 
-  await page.locator('.index-row').filter({ hasText: 'Projects' }).click()
+  const values = page.locator('.position__value')
+  await expect(values).toHaveCount(2)
+  const holding = (await values.nth(0).textContent())?.trim()
+  const retired = (await values.nth(1).textContent())?.trim()
+  expect(holding).not.toBe('0')
+  expect(retired).not.toBe('0')
+
+  const band = page.locator('.position__band')
+  await expect(band).toContainText('Dummy Forestation')
+  await expect(band).toContainText('Vintage')
+  await expect(band).toContainText('removal')
+
+  await expect(page.getByRole('heading', { name: 'Credit movement' })).toBeVisible()
+  await expect(page.locator('.credit-chart svg')).toBeVisible()
+  await expect(page.locator('.event')).toHaveCount(4)
+  const events = page.locator('.events')
+  await expect(events).toContainText('Issuance · November 2026 report')
+  await expect(events).toContainText('Issuance · December 2026 report')
+  await expect(events).toContainText('Transfer to Polluting Company')
+  await expect(events).toContainText('Retirement')
+  await expect(events).toContainText('+')
+  await expect(events).toContainText('−')
+
+  await expect(page.getByRole('heading', { name: 'Project map' })).toBeVisible()
+  await expect(page.locator('.area-map')).toHaveCount(2)
+  await expect(page.locator('.area-map__polygon')).toHaveCount(2)
+  await expect(page.locator('.area-map__attrib').first()).toContainText('OpenStreetMap')
+})
+
+test('project map is hidden from a user without ProjectComponentManage', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /admin-polluting-company/ }).click()
+  await expect(page).toHaveURL(/\/portfolio$/)
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+
+  await expect(page.getByRole('heading', { name: 'Credit position' })).toBeVisible()
+  const values = page.locator('.position__value')
+  await expect(values).toHaveCount(2)
+  await expect(values.nth(0)).not.toHaveText('0')
+  await expect(values.nth(1)).toHaveText('0')
+  await expect(page.getByRole('heading', { name: 'Project map' })).toHaveCount(0)
+  await expect(page.locator('.area-map')).toHaveCount(0)
+})
+
+test('navigation opens a reserved section sheet and returns to overview', async ({ page }) => {
+  await enterAdmin(page)
+
+  const nav = page.getByRole('navigation', { name: 'Workspace sections' })
+  await nav.getByRole('link', { name: 'Projects' }).click()
   await expect(page).toHaveURL(/\/portfolio\/projects$/)
   await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'No screen is wired here yet.' })).toBeVisible()
   await expect(page.locator('.reserved-mark')).toHaveText('Reserved')
   await expect(page).toHaveTitle('Projects · Carbon credit portfolio')
-
-  const activeNav = page
-    .getByRole('navigation', { name: 'Workspace sections' })
-    .locator('a[aria-current="page"]')
-  await expect(activeNav).toContainText('Projects')
+  await expect(nav.locator('a[aria-current="page"]')).toContainText('Projects')
 
   await page.getByRole('button', { name: 'Back to overview' }).click()
   await expect(page).toHaveURL(/\/portfolio$/)
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Credit position' })).toBeVisible()
 })
 
 test('account menu signs out with the keyboard', async ({ page }) => {

@@ -16,16 +16,18 @@ pub enum Role {
     CreditMoveToOtherTenant,
     CreditRetire,
     IssuanceCreate,
+    ProjectComponentManage,
 }
 
 impl Role {
     /// Every role, in declaration order.
-    pub const ALL: [Role; 5] = [
+    pub const ALL: [Role; 6] = [
         Role::Analytic,
         Role::ReportCreate,
         Role::CreditMoveToOtherTenant,
         Role::CreditRetire,
         Role::IssuanceCreate,
+        Role::ProjectComponentManage,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -35,6 +37,7 @@ impl Role {
             Self::CreditMoveToOtherTenant => "CreditMoveToOtherTenant",
             Self::CreditRetire => "CreditRetire",
             Self::IssuanceCreate => "IssuanceCreate",
+            Self::ProjectComponentManage => "ProjectComponentManage",
         }
     }
 }
