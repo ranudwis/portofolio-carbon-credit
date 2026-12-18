@@ -5,25 +5,25 @@ use indexed_db_futures::transaction::TransactionMode;
 use wasm_bindgen::prelude::*;
 
 use crate::db::connection;
-use crate::entity::user::{self, Model};
+use crate::entity::{tenant, user};
 use crate::error::{api_error, to_js};
 
 /// `GET /user/{id}`
 #[wasm_bindgen(js_name = getUser)]
-pub async fn get_user(id: String) -> Result<Model, JsValue> {
+pub async fn get_user(id: String) -> Result<user::Model, JsValue> {
     let db = connection().await?;
 
     let tx = db.transaction(user::STORE.name).build().map_err(to_js)?;
     let store = tx.object_store(user::STORE.name).map_err(to_js)?;
-    let row: Option<Model> = store.get(id).serde().map_err(to_js)?.await.map_err(to_js)?;
+    let row: Option<user::Model> = store.get(id).serde().map_err(to_js)?.await.map_err(to_js)?;
 
     row.ok_or_else(|| api_error(404, "user not found"))
 }
 
 /// `POST /user`
 #[wasm_bindgen(js_name = createUser)]
-pub async fn create_user(payload: JsValue) -> Result<Model, JsValue> {
-    let row: Model = serde_wasm_bindgen::from_value(payload).map_err(to_js)?;
+pub async fn create_user(payload: JsValue) -> Result<user::Model, JsValue> {
+    let row: user::Model = serde_wasm_bindgen::from_value(payload).map_err(to_js)?;
 
     let db = connection().await?;
 
@@ -43,4 +43,65 @@ pub async fn create_user(payload: JsValue) -> Result<Model, JsValue> {
     tx.commit().await.map_err(to_js)?;
 
     Ok(row)
+}
+
+/// `GET /tenant/{tenant_id}/users`
+#[wasm_bindgen(js_name = listUsers)]
+pub async fn list_users(tenant_id: String) -> Result<Vec<user::Model>, JsValue> {
+    let db = connection().await?;
+
+    let tx = db
+        .transaction([tenant::STORE.name, user::STORE.name])
+        .build()
+        .map_err(to_js)?;
+
+    let tenant_store = tx.object_store(tenant::STORE.name).map_err(to_js)?;
+    let found: Option<tenant::Model> = tenant_store
+        .get(tenant_id.clone())
+        .serde()
+        .map_err(to_js)?
+        .await
+        .map_err(to_js)?;
+    if found.is_none() {
+        return Err(api_error(404, "tenant not found"));
+    }
+
+    let user_store = tx.object_store(user::STORE.name).map_err(to_js)?;
+    let index = user_store.index("tenant_id").map_err(to_js)?;
+    let mut rows: Vec<user::Model> = index
+        .get_all::<user::Model>()
+        .with_query(tenant_id)
+        .serde()
+        .map_err(to_js)?
+        .await
+        .map_err(to_js)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(to_js)?;
+
+    rows.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.username.cmp(&b.username))
+    });
+
+    Ok(rows)
+}
+
+/// `POST /login`
+#[wasm_bindgen(js_name = login)]
+pub async fn login(username: String) -> Result<user::Model, JsValue> {
+    let db = connection().await?;
+
+    let tx = db.transaction(user::STORE.name).build().map_err(to_js)?;
+    let store = tx.object_store(user::STORE.name).map_err(to_js)?;
+    let index = store.index("username").map_err(to_js)?;
+    let row: Option<user::Model> = index
+        .get(username)
+        .serde()
+        .map_err(to_js)?
+        .await
+        .map_err(to_js)?;
+
+    row.ok_or_else(|| api_error(404, "user not found"))
 }

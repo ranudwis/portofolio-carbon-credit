@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T19:05:00+07:00",
+  "title": "Design System: Carbon credit portfolio",
+  "extensions": {
+    "colorMeta": {
+      "ledger": {
+        "role": "primary",
+        "displayName": "Bottle-Green Ledger",
+        "canonical": "#0b3a2d",
+        "tonalRamp": [
+          "#072a21",
+          "#0b3a2d",
+          "#175845",
+          "#2c6b55"
+        ]
+      },
+      "ledger-deep": {
+        "role": "primary",
+        "displayName": "Deep Ledger",
+        "canonical": "#072a21",
+        "tonalRamp": [
+          "#04190f",
+          "#072a21",
+          "#0b3a2d"
+        ]
+      },
+      "ledger-line": {
+        "role": "primary",
+        "displayName": "Guilloche Line",
+        "canonical": "rgba(214, 233, 206, 0.22)",
+        "tonalRamp": [
+          "rgba(214, 233, 206, 0.09)",
+          "rgba(214, 233, 206, 0.22)"
+        ]
+      },
+      "on-ledger": {
+        "role": "neutral",
+        "displayName": "Bone",
+        "canonical": "#eef4e4",
+        "tonalRamp": [
+          "#d6e9ce",
+          "#eef4e4",
+          "#f8fbf3"
+        ]
+      },
+      "on-ledger-muted": {
+        "role": "neutral",
+        "displayName": "Muted Bone",
+        "canonical": "#b9ccbe",
+        "tonalRamp": [
+          "#8ca99a",
+          "#b9ccbe",
+          "#d6e3da"
+        ]
+      },
+      "signal": {
+        "role": "secondary",
+        "displayName": "Acid-Lime Signal",
+        "canonical": "#d8f25c",
+        "tonalRamp": [
+          "#b8d43c",
+          "#d8f25c",
+          "#e9fa90"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Cool Chalk Paper",
+        "canonical": "#f2f4ec",
+        "tonalRamp": [
+          "#e7ebdf",
+          "#f2f4ec",
+          "#fafbf6"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink Green",
+        "canonical": "#111d17",
+        "tonalRamp": [
+          "#111d17",
+          "#243129",
+          "#3e5047"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#3e5047",
+        "tonalRamp": [
+          "#3e5047",
+          "#63756b",
+          "#94a39a"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Paper Rule",
+        "canonical": "rgba(17, 29, 23, 0.16)",
+        "tonalRamp": [
+          "rgba(17, 29, 23, 0.09)",
+          "rgba(17, 29, 23, 0.16)",
+          "rgba(17, 29, 23, 0.42)"
+        ]
+      },
+      "stamp": {
+        "role": "tertiary",
+        "displayName": "Stamp Red",
+        "canonical": "#b53822",
+        "tonalRamp": [
+          "#8f2a19",
+          "#b53822",
+          "#e15a43"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Cover Display",
+        "purpose": "Two-line product title on the bottle-green cover only."
+      },
+      "headline": {
+        "displayName": "Register Heading",
+        "purpose": "Register heading and session slip title."
+      },
+      "title": {
+        "displayName": "Tenant Title",
+        "purpose": "Tenant and account holder names."
+      },
+      "body": {
+        "displayName": "Prose",
+        "purpose": "Explanatory copy, spec rows and state messages."
+      },
+      "label": {
+        "displayName": "Mono Apparatus",
+        "purpose": "Field labels, actions, metadata and microprint."
+      },
+      "serial": {
+        "displayName": "Username Serial",
+        "purpose": "Clickable usernames in the register and session slip."
+      }
+    },
+    "shadows": [
+      {
+        "name": "slip-ambient",
+        "value": "0 24px 48px -36px rgba(7, 42, 33, 0.55)",
+        "purpose": "Lifts the Session slip card on the admin Overview off the chalk paper. Never used on the login."
+      },
+      {
+        "name": "overlay-pop",
+        "value": "0 18px 36px -24px rgba(7, 42, 33, 0.6)",
+        "purpose": "OpenVue Menu account popup and navigation overlays, set through ClearingPreset."
+      },
+      {
+        "name": "drawer-lift",
+        "value": "0 24px 48px -24px rgba(4, 19, 15, 0.72)",
+        "purpose": "Mobile navigation Drawer."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Stamp landing and one-shot entrance motion."
+      },
+      {
+        "name": "ease-swift",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Hover, focus and state color/transform transitions (160–180ms) across login and admin."
+      },
+      {
+        "name": "stamp-land",
+        "value": "300ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The login's single authored interaction: stamp rotates to -5deg from scale 1.45 and 2px blur; disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "drawer-slide",
+        "value": "220ms",
+        "purpose": "Mobile admin Drawer enter/leave; disabled under prefers-reduced-motion together with Menu overlay animations."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "overview-stack",
+        "value": "1200px"
+      },
+      {
+        "name": "admin-drawer",
+        "value": "1024px"
+      },
+      {
+        "name": "login-stack",
+        "value": "960px"
+      },
+      {
+        "name": "admin-compact",
+        "value": "760px"
+      },
+      {
+        "name": "admin-mobile",
+        "value": "640px"
+      },
+      {
+        "name": "login-compact",
+        "value": "520px"
+      },
+      {
+        "name": "admin-tight",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "User Row",
+      "kind": "button",
+      "refersTo": "user-row",
+      "description": "Full-width list button in the register; hover fills bottle green and reveals the lime action.",
+      "html": "<button class=\"ds-user\"><span class=\"ds-user__text\"><span class=\"ds-user__username\">admin-main-company</span><span class=\"ds-user__name\">Admin of Main Company</span></span><span class=\"ds-user__action\">Sign in <svg viewBox=\"0 0 16 16\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M2 8h12M9 3l5 5-5 5\"/></svg></span></button>",
+      "css": ".ds-user { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; min-height: 68px; padding: 14px 16px; border: 0; border-radius: 2px; background: transparent; color: #111d17; text-align: left; transition: background-color 180ms cubic-bezier(0.2,0,0,1), color 180ms cubic-bezier(0.2,0,0,1); } .ds-user__text { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .ds-user__username { font-family: 'Azeret Mono', monospace; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.015em; } .ds-user__name { font-size: 0.8125rem; color: #3e5047; } .ds-user__action { display: inline-flex; align-items: center; gap: 8px; font-family: 'Azeret Mono', monospace; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #3e5047; } .ds-user:hover, .ds-user.is-signing { background: #0b3a2d; color: #eef4e4; } .ds-user:hover .ds-user__name, .ds-user.is-signing .ds-user__name { color: #b9ccbe; } .ds-user:hover .ds-user__action { color: #d8f25c; } .ds-user:hover svg { transform: translateX(3px); } .ds-user:focus-visible { outline: 2px solid #0b3a2d; outline-offset: 2px; }"
+    },
+    {
+      "name": "Entered Stamp",
+      "kind": "custom",
+      "refersTo": "user-row-active",
+      "description": "Signature state for a row while signing in: paper chip carrying a red double-rule stamp.",
+      "html": "<span class=\"ds-stamp\"><span class=\"ds-stamp__inner\">Entered <span class=\"ds-stamp__time\">18:25</span></span></span>",
+      "css": ".ds-stamp { position: absolute; top: 50%; right: 18px; margin-top: -15px; padding: 2px; border: 2px solid #b53822; border-radius: 3px; background: #f2f4ec; color: #b53822; transform: rotate(-5deg); animation: stamp-land 300ms cubic-bezier(0.16,1,0.3,1) both; pointer-events: none; } .ds-stamp__inner { display: flex; align-items: baseline; gap: 7px; padding: 4px 8px 3px; border: 1px solid #b53822; font-family: 'Azeret Mono', monospace; font-size: 0.625rem; font-weight: 700; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; } .ds-stamp__time { font-weight: 500; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; } @keyframes stamp-land { 0% { opacity: 0; filter: blur(2px); transform: rotate(-5deg) scale(1.45); } 60% { opacity: 1; } 100% { opacity: 0.94; filter: blur(0); transform: rotate(-5deg) scale(1); } }"
+    },
+    {
+      "name": "GitHub Outline Link",
+      "kind": "button",
+      "refersTo": "button-outline-on-ledger",
+      "description": "Outlined bone link on the cover; hover fills acid lime with deep ledger ink.",
+      "html": "<a class=\"ds-github\" href=\"https://github.com/ranudwis/portofolio-carbon-credit\">View source on GitHub</a>",
+      "css": ".ds-github { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid rgba(238,244,228,0.34); border-radius: 2px; color: #eef4e4; font-size: 0.875rem; font-weight: 600; text-decoration: none; transition: background-color 160ms cubic-bezier(0.2,0,0,1), color 160ms cubic-bezier(0.2,0,0,1), border-color 160ms cubic-bezier(0.2,0,0,1); } .ds-github:hover { background: #d8f25c; border-color: #d8f25c; color: #072a21; } .ds-github:focus-visible { outline: 2px solid #d8f25c; outline-offset: 3px; }"
+    },
+    {
+      "name": "Text Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Recovery action in loading/empty/error states.",
+      "html": "<button class=\"ds-text-button\">Load demo data</button>",
+      "css": ".ds-text-button { margin-top: 6px; padding: 8px 12px; border: 1px solid #0b3a2d; border-radius: 2px; background: #0b3a2d; color: #eef4e4; font-size: 0.8125rem; font-weight: 600; transition: background-color 160ms cubic-bezier(0.2,0,0,1), color 160ms cubic-bezier(0.2,0,0,1); } .ds-text-button:hover:not(:disabled) { background: transparent; color: #0b3a2d; } .ds-text-button:disabled { opacity: 0.6; cursor: default; }"
+    },
+    {
+      "name": "Tenant Block",
+      "kind": "custom",
+      "description": "Tenant header with mono meta over a 2px ink rule and a list of user rows; no card shell.",
+      "html": "<section class=\"ds-tenant\"><header class=\"ds-tenant__head\"><h3 class=\"ds-tenant__name\">Main Company</h3><p class=\"ds-tenant__meta\">tenant-main / 1 user</p></header><ul class=\"ds-tenant__users\"><li>…</li></ul></section>",
+      "css": ".ds-tenant__head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid #111d17; } .ds-tenant__name { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; } .ds-tenant__meta { font-family: 'Azeret Mono', monospace; font-size: 0.6875rem; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: #3e5047; } .ds-tenant__users li { border-bottom: 1px solid rgba(17,29,23,0.16); }"
+    },
+    {
+      "name": "Sign-in Error Alert",
+      "kind": "custom",
+      "description": "Inline alert above the register; full 1px stamp-tinted border, no side stripe.",
+      "html": "<div class=\"ds-error\" role=\"alert\"><span class=\"ds-error__label\">Sign-in failed</span><span>Could not open that session: user not found. Pick another user or try again.</span></div>",
+      "css": ".ds-error { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 24px; padding: 12px 14px; border: 1px solid rgba(181,56,34,0.42); border-radius: 2px; background: rgba(181,56,34,0.06); font-size: 0.875rem; line-height: 1.5; color: #111d17; } .ds-error__label { font-family: 'Azeret Mono', monospace; font-size: 0.625rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #b53822; }"
+    },
+    {
+      "name": "Session Slip",
+      "kind": "card",
+      "refersTo": "session-slip",
+      "description": "Session facts card on the admin Overview: flat OpenVue Card with 1px ink border, 2px radius, 22px padding, ambient slip shadow, header Session + THIS TAB ONLY Tag over a 2px ink rule, 82px label grid.",
+      "html": "<section class=\"ds-slip\"><header class=\"ds-slip__head\"><h2>Session</h2><span class=\"ds-stamp-tag\">This tab only</span></header><dl class=\"ds-slip__rows\"><div class=\"ds-slip__row\"><dt>Tenant</dt><dd>Main Company <span class=\"ds-slip__mono\">tenant-main</span></dd></div><div class=\"ds-slip__row\"><dt>User</dt><dd>Admin of Main Company</dd></div><div class=\"ds-slip__row\"><dt>Username</dt><dd class=\"ds-slip__mono ds-slip__mono--strong\">admin-main-company</dd></div></dl></section>",
+      "css": ".ds-slip { width: 100%; max-width: 400px; padding: 22px; border: 1px solid #111d17; border-radius: 2px; background: #f2f4ec; color: #111d17; font-family: Archivo, sans-serif; box-shadow: 0 24px 48px -36px rgba(7,42,33,.55); } .ds-slip__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; border-bottom: 2px solid #111d17; } .ds-slip__head h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; } .ds-slip__rows { margin: 6px 0 0; } .ds-slip__row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 14px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid rgba(17,29,23,.16); } .ds-slip__row:last-child { border-bottom: 0; padding-bottom: 2px; } .ds-slip__row dt { font: 600 10px/1.5 'Azeret Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: #3e5047; } .ds-slip__row dd { margin: 0; font-size: 14px; line-height: 1.5; } .ds-slip__mono { font: 400 12px/1.5 'Azeret Mono', monospace; color: #3e5047; margin-left: 6px; white-space: nowrap; } .ds-slip__row dd.ds-slip__mono--strong { margin-left: 0; font-size: 13px; font-weight: 600; color: #111d17; } .ds-stamp-tag { padding: 4px 8px 3px; border: 3px double rgba(11,58,45,.55); border-radius: 2px; font: 600 10px/1.2 'Azeret Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: #0b3a2d; transform: rotate(-1.5deg); display: inline-flex; white-space: nowrap; }"
+    },
+    {
+      "name": "No Server Mark",
+      "kind": "chip",
+      "description": "Double-rule stamp mark in acid lime on the cover header.",
+      "html": "<span class=\"ds-no-server\">No server</span>",
+      "css": ".ds-no-server { padding: 4px 9px 3px; border: 3px double rgba(216,242,92,0.62); border-radius: 2px; font-family: 'Azeret Mono', monospace; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; color: #d8f25c; transform: rotate(2.5deg); }"
+    },
+    {
+      "name": "Admin Nav Row",
+      "kind": "navigation",
+      "description": "OpenVue-themed sidebar navigation row in the bottle-green spine; the active section fills acid lime with deep ledger text and a visible arrow, hover adds an 8% bone wash on non-active rows.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace sections\"><a class=\"ds-nav__link is-active\" href=\"#overview\" aria-current=\"page\"><svg class=\"ds-nav__icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h4A1.5 1.5 0 0 1 11 5.5v4A1.5 1.5 0 0 1 9.5 11h-4A1.5 1.5 0 0 1 4 9.5v-4ZM13 5.5A1.5 1.5 0 0 1 14.5 4h4A1.5 1.5 0 0 1 20 5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5v-4ZM4 14.5A1.5 1.5 0 0 1 5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 4 18.5v-4ZM13 14.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4Z\"/></svg><span class=\"ds-nav__label\">Overview</span><svg class=\"ds-nav__arrow\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h15M13 6l6 6-6 6\"/></svg></a><a class=\"ds-nav__link\" href=\"#projects\"><svg class=\"ds-nav__icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6.5 9 4l6 2.5L20 4v13.5L15 20l-6-2.5L4 20V6.5ZM9 4v13.5M15 6.5V20\"/></svg><span class=\"ds-nav__label\">Projects</span><svg class=\"ds-nav__arrow\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h15M13 6l6 6-6 6\"/></svg></a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; max-width: 272px; padding: 12px; border-radius: 2px; background: #0b3a2d; } .ds-nav__link { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 8px 10px; border-radius: 2px; color: #b9ccbe; font: 500 14px/1.3 Archivo, sans-serif; text-decoration: none; transition: background-color 160ms cubic-bezier(0.2,0,0,1), color 160ms cubic-bezier(0.2,0,0,1); } .ds-nav__link:hover { background: rgba(238,244,228,.08); color: #eef4e4; } .ds-nav__link.is-active { background: #d8f25c; color: #072a21; font-weight: 650; } .ds-nav__link:focus-visible { outline: 2px solid #d8f25c; outline-offset: 2px; } .ds-nav__link.is-active:focus-visible { outline-color: #eef4e4; } .ds-nav__icon { width: 17px; height: 17px; flex: none; } .ds-nav__label { flex: 1; min-width: 0; } .ds-nav__arrow { width: 14px; height: 14px; flex: none; opacity: 0; transform: translateX(-3px); transition: opacity 160ms cubic-bezier(0.2,0,0,1), transform 160ms cubic-bezier(0.2,0,0,1); } .ds-nav__link:hover .ds-nav__arrow, .ds-nav__link.is-active .ds-nav__arrow { opacity: 1; transform: translateX(0); }"
+    },
+    {
+      "name": "Register Index Row",
+      "kind": "navigation",
+      "description": "Link row in the paper workspace register index; hover/active floods bottle green, title turns bone, summary muted bone, icon and arrow acid lime with a 3px arrow slide.",
+      "html": "<a class=\"ds-index-row\" href=\"#projects\"><svg class=\"ds-index-row__icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6.5 9 4l6 2.5L20 4v13.5L15 20l-6-2.5L4 20V6.5ZM9 4v13.5M15 6.5V20\"/></svg><span class=\"ds-index-row__text\"><span class=\"ds-index-row__title\">Projects</span><span class=\"ds-index-row__summary\">Projects and their GPS-defined components.</span></span><svg class=\"ds-index-row__arrow\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h15M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-index-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px; border-bottom: 1px solid rgba(17,29,23,.16); border-radius: 2px; background: #f2f4ec; color: #111d17; font-family: Archivo, sans-serif; text-decoration: none; transition: background-color 180ms cubic-bezier(0.2,0,0,1), color 180ms cubic-bezier(0.2,0,0,1); } .ds-index-row__icon { width: 20px; height: 20px; color: #3e5047; } .ds-index-row__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .ds-index-row__title { font-size: 15px; font-weight: 650; line-height: 1.35; } .ds-index-row__summary { font-size: 13px; line-height: 1.45; color: #3e5047; } .ds-index-row__arrow { width: 16px; height: 16px; color: #3e5047; transition: transform 180ms cubic-bezier(0.2,0,0,1); } .ds-index-row:hover { background: #0b3a2d; color: #eef4e4; } .ds-index-row:hover .ds-index-row__icon, .ds-index-row:hover .ds-index-row__arrow { color: #d8f25c; } .ds-index-row:hover .ds-index-row__summary { color: #b9ccbe; } .ds-index-row:hover .ds-index-row__arrow { transform: translateX(3px); } .ds-index-row:focus-visible { outline: 2px solid #0b3a2d; outline-offset: 2px; }"
+    },
+    {
+      "name": "Reserved Sheet",
+      "kind": "card",
+      "description": "Flat OpenVue Card shown on every unwired section route; statement heading, RESERVED double-rule Tag, scope copy, shell note and Back to overview button; no shadow, max-width 780px.",
+      "html": "<section class=\"ds-reserved\"><header class=\"ds-reserved__head\"><h2>No screen is wired here yet.</h2><span class=\"ds-reserved__tag\">Reserved</span></header><p class=\"ds-reserved__copy\">Projects, their component polygons and source accounts will be managed here once the registry feature is defined.</p><p class=\"ds-reserved__note\">The route, navigation entry and page frame are ready. Features and data views come later.</p><button class=\"ds-reserved__btn\" type=\"button\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 12H5M11 6l-6 6 6 6\"/></svg>Back to overview</button></section>",
+      "css": ".ds-reserved { max-width: 780px; padding: 26px 28px; border: 1px solid rgba(17,29,23,.16); border-radius: 2px; background: #f2f4ec; color: #111d17; font-family: Archivo, sans-serif; } .ds-reserved__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 16px; } .ds-reserved__head h2 { margin: 0; font-size: 22px; font-weight: 720; line-height: 1.15; letter-spacing: -0.022em; } .ds-reserved__tag { display: inline-flex; padding: 4px 8px 3px; border: 3px double rgba(11,58,45,.55); border-radius: 2px; font: 600 10px/1.2 'Azeret Mono', monospace; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; color: #0b3a2d; transform: rotate(-1.5deg); } .ds-reserved__copy { max-width: 58ch; margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #3e5047; } .ds-reserved__note { max-width: 58ch; margin: 10px 0 0; font-size: 13px; line-height: 1.55; color: #3e5047; } .ds-reserved__btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; padding: 9px 14px; border: 1px solid #0b3a2d; border-radius: 2px; background: #0b3a2d; color: #eef4e4; font: 600 13px/1.4 Archivo, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.2,0,0,1), color 160ms cubic-bezier(0.2,0,0,1); } .ds-reserved__btn:hover { background: transparent; color: #0b3a2d; } .ds-reserved__btn:focus-visible { outline: 2px solid #0b3a2d; outline-offset: 2px; }"
+    },
+    {
+      "name": "This Tab Only Tag",
+      "kind": "chip",
+      "description": "OpenVue Tag restyled as a rotated double-rule stamp on paper (55% ledger border) or green (42% bone border and bone text), used in the Session card and sidebar footer.",
+      "html": "<span class=\"ds-stamp-tag\">This tab only</span>",
+      "css": ".ds-stamp-tag { display: inline-flex; align-items: center; padding: 4px 8px 3px; border: 3px double rgba(11,58,45,.55); border-radius: 2px; background: transparent; font: 600 10px/1.2 'Azeret Mono', monospace; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; color: #0b3a2d; transform: rotate(-1.5deg); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clearing Counter",
+    "overview": "The carbon credit registry's entry surface is a clearing counter: a bottle-green passbook cover facing an open register on cool chalk paper, and after login the same counter becomes a working counter book — a full-height bottle-green navigation spine facing a chalk-paper workspace. Ink, rules, serial numbers and one rubber stamp do the work; nothing floats, glows, or blurs. The admin shell uses OpenVue controls themed through ClearingPreset (frontend/src/theme.ts): near-square corners, paper-tinted surfaces, 2px ledger focus rings and flat cards. The voice is official security print crossed with a working product: Archivo speaks in a tight, heavy grotesque for headings and prose; Azeret Mono carries tenant IDs, usernames, labels, breadcrumbs, stamps and microprint. The admin panel refuses fabricated metric cards and widget grids: its Overview is a register index of seven reserved sections beside real session facts and runtime specs.",
+    "keyCharacteristics": [
+      "Asymmetric two-panel counter on login: full-height bottle-green cover (46%) and chalk register; counter book in admin: 272px green spine and chalk workspace with a 304px mobile Drawer.",
+      "Code-generated engraved guilloche seal on the login cover and cropped in the admin spine; double-rule certificate frame and double-rule stamp Tags.",
+      "Acid-lime signal marks used sparingly — active admin index tab, focus rings on green, hover fills, avatar initials; stamp red reserved for errors and the ENTERED stamp (absent from admin until real errors exist).",
+      "Flat ink surfaces, 1px hairlines, 2px corners, flat OpenVue cards, authored 1.5px SVG icons, and standard list/button/nav vocabulary.",
+      "Two authored moves in one grammar: the login stamp lands on the clicked user row; the active admin section becomes a lime index tab while register rows flood bottle green with a lime arrow on hover.",
+      "Honest placeholders: seven domain sections (Projects, Data, Reports, Accounts, Transactions, Members, Settings) route to a Reserved sheet; no fabricated features or metrics."
+    ],
+    "rules": [
+      {
+        "name": "The Committed Field Rule",
+        "body": "Green is a full field, not a sprinkle of accents. Start a new surface from a green or paper field before adding strokes: login cover, admin navigation spine, chalk-paper workspace.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stamp Reserve Rule",
+        "body": "Stamp red appears only on an ink stamp or an error; lime appears only as a signal mark, focus, or hover/selected fill (the active admin nav row is the largest allowed lime fill, one row high). Stamp red is absent from admin until a real error state exists.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is Apparatus Rule",
+        "body": "Azeret Mono is only for serials, IDs, labels, usernames and microprint. Prose, headings and human words stay in Archivo.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat By Default Rule",
+        "body": "Login surfaces carry no shadows; admin workspaces stay flat with hairlines and border framing. Only the Session slip gets the ambient shadow, and OpenVue overlays/Drawer carry their recorded pop/lift shadows.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Counter Book Rule",
+        "body": "After login the green field becomes a 272px navigation spine and paper becomes the workspace. Build admin controls from OpenVue (Button, Avatar, Breadcrumb, Menu, Card, Tag, Drawer) and bring every component through ClearingPreset or scoped overrides before it ships.",
+        "section": "overview"
+      },
+      {
+        "name": "The Honest Placeholder Rule",
+        "body": "Unwired admin sections show a Reserved sheet and Back to overview, never fabricated metrics, charts or controls; the Register index header states N sections / 0 wired.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do keep bottle green as a full field and cool chalk paper as the opposing field; use #0b3a2d, #f2f4ec, #eef4e4, #111d17 as the four anchors.",
+      "Do put serials, usernames, IDs, form labels, breadcrumbs, nav group labels, stamp marks and microprint in Azeret Mono; keep all prose, headings and buttons' human words in Archivo.",
+      "Do reserve stamp red for the ENTERED stamp and real errors, and acid lime for focus/signal/hover/selected fills; lime is never body text on paper.",
+      "Do keep the login user list a standard accessible list of buttons with hover, focus-visible, disabled, loading, error and empty states.",
+      "Do theme OpenVue controls once through ClearingPreset and use scoped overrides for world details; use a semantic nav of RouterLinks where Menu would drop link semantics.",
+      "Do keep unwired sections honest with the Reserved sheet, and move focus into the mobile Drawer on open (close button), back to the menu toggle on hide, and back to the menu trigger on Escape.",
+      "Do state the product's constraints plainly in copy (synthetic seeded data, browser-local storage, tab-only session).",
+      "Do honor prefers-reduced-motion by disabling the stamp animation, admin transitions and Drawer/Menu animations."
+    ],
+    "donts": [
+      "Don't turn the register into ruled ledger paper or a fake table costume; rows are ordinary buttons/links on a clean grid.",
+      "Don't add gradients, glass blur, glowing edges, rounded cards or shadows to login or admin workspaces; only the Session slip and OpenVue overlays/Drawer cast the recorded shadows.",
+      "Don't use red for decoration or lime for large fills/body text.",
+      "Don't use serif display faces, warm cream grounds, or botanical photography — the world's confirmed anti-reference.",
+      "Don't let microprint or decorative guilloche lines carry essential information or drop below readability for real content.",
+      "Don't use colored side stripes over 1px or Unicode glyphs as icons; icons are authored 24px-viewBox SVGs with 1.5px strokes.",
+      "Don't turn the admin Overview into a dashboard shell: no metric-card grids, hero numbers, fake sparklines, nested cards or decorative kickers.",
+      "Don't leave OpenVue's default rounded slate Aura surfaces inside this world."
+    ]
+  }
+}

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 pub mod account;
+pub mod account_project_component;
 pub mod carbon_category;
 pub mod data;
 pub mod data_history;
@@ -25,12 +26,13 @@ pub mod project;
 pub mod project_component;
 pub mod report;
 pub mod tenant;
-pub mod tenant_carbon_category_account;
 pub mod transaction;
+pub mod transaction_project_component;
 pub mod user;
 pub mod user_group;
 
 pub use account::Model as Account;
+pub use account_project_component::Model as AccountProjectComponent;
 pub use carbon_category::Model as CarbonCategory;
 pub use data::Model as Data;
 pub use data_history::Model as DataHistory;
@@ -44,8 +46,8 @@ pub use project::Model as Project;
 pub use project_component::Model as ProjectComponent;
 pub use report::Model as Report;
 pub use tenant::Model as Tenant;
-pub use tenant_carbon_category_account::Model as TenantCarbonCategoryAccount;
 pub use transaction::Model as Transaction;
+pub use transaction_project_component::Model as TransactionProjectComponent;
 pub use user::Model as User;
 pub use user_group::Model as UserGroup;
 
@@ -105,7 +107,6 @@ impl StoreDef {
 /// Every object store, in creation order.
 pub const ALL: &[StoreDef] = &[
     tenant::STORE,
-    tenant_carbon_category_account::STORE,
     project::STORE,
     carbon_category::STORE,
     project_component::STORE,
@@ -119,7 +120,9 @@ pub const ALL: &[StoreDef] = &[
     data_history::STORE,
     report::STORE,
     account::STORE,
+    account_project_component::STORE,
     issuance::STORE,
     issuance_project_component::STORE,
     transaction::STORE,
+    transaction_project_component::STORE,
 ];

@@ -13,6 +13,8 @@ pub const STORE: StoreDef = StoreDef::new("tenant");
 pub struct Model {
     pub id: String,
     pub title: String,
+    pub holding_account_id: String,
+    pub retired_account_id: String,
 }
 
 /// Columns of `tenant`.
@@ -20,6 +22,8 @@ pub struct Model {
 pub enum Column {
     Id,
     Title,
+    HoldingAccountId,
+    RetiredAccountId,
 }
 
 impl Column {
@@ -27,6 +31,8 @@ impl Column {
         match self {
             Self::Id => "id",
             Self::Title => "title",
+            Self::HoldingAccountId => "holding_account_id",
+            Self::RetiredAccountId => "retired_account_id",
         }
     }
 }
@@ -34,7 +40,8 @@ impl Column {
 /// Relations of `tenant`, as declared in `plan/entity.puml`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Relation {
-    TenantCarbonCategoryAccount,
+    HoldingAccount,
+    RetiredAccount,
     Project,
     User,
     Group,
@@ -47,7 +54,7 @@ pub enum Relation {
 impl Relation {
     pub const fn to_table(self) -> &'static str {
         match self {
-            Self::TenantCarbonCategoryAccount => "tenant_carbon_category_account",
+            Self::HoldingAccount | Self::RetiredAccount => "account",
             Self::Project => "project",
             Self::User => "user",
             Self::Group => "group",

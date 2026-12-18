@@ -34,14 +34,12 @@ impl Column {
 /// Relations of `carbon_category`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Relation {
-    TenantCarbonCategoryAccount,
     ProjectComponent,
 }
 
 impl Relation {
     pub const fn to_table(self) -> &'static str {
         match self {
-            Self::TenantCarbonCategoryAccount => "tenant_carbon_category_account",
             Self::ProjectComponent => "project_component",
         }
     }

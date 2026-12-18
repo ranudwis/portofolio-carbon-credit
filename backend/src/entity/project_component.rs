@@ -1,5 +1,5 @@
 //! `project_component` — a GPS polygon inside a project, with its own carbon
-//! category and source account.
+//! category.
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -16,7 +16,6 @@ pub struct Model {
     pub id: String,
     pub project_id: String,
     pub carbon_category_id: String,
-    pub source_account_id: String,
     pub name: String,
     /// GPS polygon ring, in order.
     pub area: Vec<GeoPoint>,
@@ -28,7 +27,6 @@ pub enum Column {
     Id,
     ProjectId,
     CarbonCategoryId,
-    SourceAccountId,
     Name,
     Area,
 }
@@ -39,7 +37,6 @@ impl Column {
             Self::Id => "id",
             Self::ProjectId => "project_id",
             Self::CarbonCategoryId => "carbon_category_id",
-            Self::SourceAccountId => "source_account_id",
             Self::Name => "name",
             Self::Area => "area",
         }
@@ -51,7 +48,7 @@ impl Column {
 pub enum Relation {
     Project,
     CarbonCategory,
-    SourceAccount,
+    AccountProjectComponent,
     IssuanceProjectComponent,
 }
 
@@ -60,7 +57,7 @@ impl Relation {
         match self {
             Self::Project => "project",
             Self::CarbonCategory => "carbon_category",
-            Self::SourceAccount => "account",
+            Self::AccountProjectComponent => "account_project_component",
             Self::IssuanceProjectComponent => "issuance_project_component",
         }
     }

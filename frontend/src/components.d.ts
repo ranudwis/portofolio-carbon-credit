@@ -11,7 +11,19 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdminPageHeader: typeof import('./components/admin/AdminPageHeader.vue')['default']
+    AdminSidebar: typeof import('./components/admin/AdminSidebar.vue')['default']
+    Avatar: typeof import('openvue/avatar')['default']
+    BrandMark: typeof import('./components/BrandMark.vue')['default']
+    Breadcrumb: typeof import('openvue/breadcrumb')['default']
+    Button: typeof import('openvue/button')['default']
+    Card: typeof import('openvue/card')['default']
+    Drawer: typeof import('openvue/drawer')['default']
+    GuillocheSeal: typeof import('./components/GuillocheSeal.vue')['default']
+    Menu: typeof import('openvue/menu')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    Tag: typeof import('openvue/tag')['default']
+    UiIcon: typeof import('./components/UiIcon.vue')['default']
   }
 }

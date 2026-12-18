@@ -84,9 +84,9 @@ use rust_decimal::Decimal;
 use serde::de::DeserializeOwned;
 
 use backend::entity::{
-    account, carbon_category, data, data_history, dataset, dataset_file, group, group_role,
-    issuance, issuance_project_component, project, project_component, report, tenant,
-    tenant_carbon_category_account, transaction, user, user_group,
+    account, account_project_component, carbon_category, data, data_history, dataset, dataset_file,
+    group, group_role, issuance, issuance_project_component, project, project_component, report,
+    tenant, transaction, transaction_project_component, user, user_group,
 };
 
 async fn all_rows<T: DeserializeOwned>(db: &Database, store_name: &str) -> Vec<T> {
@@ -115,6 +115,45 @@ fn assert_close(left: f64, right: f64) {
 }
 
 #[wasm_bindgen_test]
+async fn tenant_user_and_login_endpoints() {
+    backend::api::seed::seed().await.expect("seed");
+
+    let tenants = backend::api::tenant::list_tenants()
+        .await
+        .expect("list tenants");
+    assert_eq!(
+        sorted_names(tenants.iter().map(|row| row.title.clone())),
+        vec!["Main Company", "Polluting Company"]
+    );
+
+    let main_users = backend::api::user::list_users("tenant-main".to_string())
+        .await
+        .expect("main users");
+    assert_eq!(main_users.len(), 1);
+    assert_eq!(main_users[0].username, "admin-main-company");
+    assert_eq!(main_users[0].tenant_id, "tenant-main");
+
+    let polluting_users = backend::api::user::list_users("tenant-polluting".to_string())
+        .await
+        .expect("polluting users");
+    assert_eq!(polluting_users.len(), 1);
+    assert_eq!(polluting_users[0].username, "admin-polluting-company");
+
+    let session = backend::api::user::login("admin-main-company".to_string())
+        .await
+        .expect("login");
+    assert_eq!(session.id, "user-admin-main");
+    assert_eq!(session.name, "Admin of Main Company");
+
+    assert!(backend::api::user::login("unknown-user".to_string())
+        .await
+        .is_err());
+    assert!(backend::api::user::list_users("tenant-missing".to_string())
+        .await
+        .is_err());
+}
+
+#[wasm_bindgen_test]
 async fn seed_populates_demo_data_and_adjustments() {
     backend::api::seed::seed().await.expect("seed");
     backend::api::seed::seed()
@@ -126,8 +165,8 @@ async fn seed_populates_demo_data_and_adjustments() {
     let tenants: Vec<tenant::Model> = all_rows(&db, tenant::STORE.name).await;
     let categories: Vec<carbon_category::Model> = all_rows(&db, carbon_category::STORE.name).await;
     let accounts: Vec<account::Model> = all_rows(&db, account::STORE.name).await;
-    let tenant_accounts: Vec<tenant_carbon_category_account::Model> =
-        all_rows(&db, tenant_carbon_category_account::STORE.name).await;
+    let account_components: Vec<account_project_component::Model> =
+        all_rows(&db, account_project_component::STORE.name).await;
     let users: Vec<user::Model> = all_rows(&db, user::STORE.name).await;
     let groups: Vec<group::Model> = all_rows(&db, group::STORE.name).await;
     let group_roles: Vec<group_role::Model> = all_rows(&db, group_role::STORE.name).await;
@@ -144,6 +183,8 @@ async fn seed_populates_demo_data_and_adjustments() {
     let issuance_rows: Vec<issuance_project_component::Model> =
         all_rows(&db, issuance_project_component::STORE.name).await;
     let transactions: Vec<transaction::Model> = all_rows(&db, transaction::STORE.name).await;
+    let transaction_components: Vec<transaction_project_component::Model> =
+        all_rows(&db, transaction_project_component::STORE.name).await;
 
     assert_eq!(
         sorted_names(tenants.iter().map(|row| row.title.clone())),
@@ -153,8 +194,8 @@ async fn seed_populates_demo_data_and_adjustments() {
         sorted_names(categories.iter().map(|row| row.name.clone())),
         vec!["avoidance", "removal"]
     );
-    assert_eq!(accounts.len(), 10);
-    assert_eq!(tenant_accounts.len(), 4);
+    assert_eq!(accounts.len(), 7);
+    assert_eq!(account_components.len(), 7);
     assert_eq!(users.len(), 2);
     assert_eq!(groups.len(), 2);
     assert_eq!(group_roles.len(), 8);
@@ -176,6 +217,7 @@ async fn seed_populates_demo_data_and_adjustments() {
     assert_eq!(issuances.len(), 2);
     assert_eq!(issuance_rows.len(), 3);
     assert_eq!(transactions.len(), 4);
+    assert_eq!(transaction_components.len(), 5);
 
     // Groups and role sets.
     let group_by_title: HashMap<_, _> = groups
@@ -204,20 +246,41 @@ async fn seed_populates_demo_data_and_adjustments() {
     assert!(!admin_roles.contains(&group_role::Role::ReportCreate));
     assert!(!admin_roles.contains(&group_role::Role::IssuanceCreate));
 
-    // Account titles and project component categories.
+    // Tenant holding/retired accounts and project-component traceability.
+    for tenant in &tenants {
+        for account_id in [&tenant.holding_account_id, &tenant.retired_account_id] {
+            let linked = accounts
+                .iter()
+                .find(|account| &account.id == account_id)
+                .expect("tenant account");
+            assert_eq!(&linked.tenant_id, &tenant.id);
+        }
+    }
     assert!(accounts
         .iter()
-        .any(|account| account.title == "Holding - removal - Main Company"));
+        .any(|account| account.title == "Holding - Main Company"));
     assert!(accounts
         .iter()
-        .any(|account| account.title == "Retirement - avoidance - Polluting Company"));
+        .any(|account| account.title == "Retirement - Polluting Company"));
     assert_eq!(
         accounts
             .iter()
             .filter(|account| account.title.starts_with("Source -"))
             .count(),
-        2
+        3
     );
+    let main_holding_id = tenants
+        .iter()
+        .find(|tenant| tenant.id == "tenant-main")
+        .expect("main tenant")
+        .holding_account_id
+        .clone();
+    let polluting_holding_id = tenants
+        .iter()
+        .find(|tenant| tenant.id == "tenant-polluting")
+        .expect("polluting tenant")
+        .holding_account_id
+        .clone();
 
     // The three revised A readings are lower than their originals.
     let mut initial_a: HashMap<String, Decimal> = HashMap::new();
@@ -301,52 +364,116 @@ async fn seed_populates_demo_data_and_adjustments() {
     assert_close(report2_component2, credits(current_b_sum));
     assert_close(report2_amount, report2_component1 + report2_component2);
 
-    // Every issuance component is issued and linked to a transaction.
+    // Every issuance component is issued, has its own source account, and is
+    // linked to a transaction moving credits into the Main holding account.
     assert!(issuance_rows.iter().all(|row| row.is_issued));
     assert!(issuance_rows
         .iter()
         .all(|row| row.transaction_id.as_deref().is_some()));
+    let find_apc = |account_id: &str, component_id: &str| {
+        account_components
+            .iter()
+            .find(|row| row.account_id == account_id && row.project_component_id == component_id)
+            .expect("account project component")
+    };
     for row in &issuance_rows {
-        let tx = transactions
+        let source_account = accounts
             .iter()
-            .find(|tx| Some(&tx.id) == row.transaction_id.as_ref())
-            .expect("issuance transaction");
-        let component = components
+            .find(|account| account.id == row.account_id)
+            .expect("issuance source account");
+        assert_eq!(source_account.tenant_id, "tenant-main");
+        assert!(source_account.title.starts_with("Source -"));
+
+        let tx_id = row.transaction_id.as_deref().expect("transaction id");
+        assert!(transactions.iter().any(|tx| tx.id == tx_id));
+        let lines: Vec<_> = transaction_components
             .iter()
-            .find(|component| component.id == row.project_component_id)
-            .expect("component");
-        assert_eq!(tx.credit_from, component.source_account_id);
-        assert_eq!(tx.debit_to, "account-holding-main-removal");
-        assert_close(tx.amount, row.amount);
+            .filter(|line| line.transaction_id == tx_id)
+            .collect();
+        assert_eq!(lines.len(), 1);
+        let line = lines[0];
+        assert_close(line.amount, row.amount);
+        let credit_apc = find_apc(&row.account_id, &row.project_component_id);
+        let debit_apc = find_apc(&main_holding_id, &row.project_component_id);
+        assert_eq!(line.credit_from, credit_apc.id);
+        assert_eq!(line.debit_to, debit_apc.id);
     }
 
-    // Main Company keeps 40% and Polluting Company receives 60%.
-    let main_holding_id = tenant_accounts
+    // Main Company keeps 40% and Polluting Company receives 60%, one line per
+    // project component inside a single transfer transaction.
+    let transfer_tx = transactions
         .iter()
-        .find(|row| row.tenant_id == "tenant-main" && row.carbon_category_id == "category-removal")
-        .expect("main removal account")
-        .holding_account_id
-        .clone();
-    let polluting_holding_id = tenant_accounts
-        .iter()
-        .find(|row| {
-            row.tenant_id == "tenant-polluting" && row.carbon_category_id == "category-removal"
-        })
-        .expect("polluting removal account")
-        .holding_account_id
-        .clone();
-    let total_issued: f64 = transactions
-        .iter()
-        .filter(|tx| tx.debit_to == main_holding_id)
-        .map(|tx| tx.amount)
-        .sum();
-    let transfer = transactions
-        .iter()
-        .find(|tx| tx.credit_from == main_holding_id && tx.debit_to == polluting_holding_id)
+        .find(|tx| tx.id == "transaction-transfer")
         .expect("transfer transaction");
-    assert_close(transfer.amount, total_issued * 0.6);
+    let transfer_lines: Vec<_> = transaction_components
+        .iter()
+        .filter(|line| line.transaction_id == transfer_tx.id)
+        .collect();
+    assert_eq!(transfer_lines.len(), 2);
+    let mut total_issued = 0.0;
+    for component in &components {
+        let main_apc = find_apc(&main_holding_id, &component.id);
+        let polluting_apc = find_apc(&polluting_holding_id, &component.id);
+        let issued: f64 = transaction_components
+            .iter()
+            .filter(|line| line.debit_to == main_apc.id)
+            .map(|line| line.amount)
+            .sum();
+        let line = transfer_lines
+            .iter()
+            .find(|line| line.credit_from == main_apc.id)
+            .expect("component transfer line");
+        assert_eq!(line.debit_to, polluting_apc.id);
+        assert_close(line.amount, issued * 0.6);
+        total_issued += issued;
+    }
     assert_close(
         total_issued,
         credits(current_a_sum) + credits(current_b_sum),
     );
+}
+
+#[wasm_bindgen_test]
+async fn reset_database_recreates_and_reseeds() {
+    backend::api::seed::seed().await.expect("seed");
+    let db = backend::db::connection().await.expect("connection");
+
+    let marker = tenant::Model {
+        id: "tenant-marker".to_string(),
+        title: "Marker".to_string(),
+        holding_account_id: "account-holding-marker".to_string(),
+        retired_account_id: "account-retired-marker".to_string(),
+    };
+    let tx = db
+        .transaction(tenant::STORE.name)
+        .with_mode(indexed_db_futures::transaction::TransactionMode::Readwrite)
+        .build()
+        .expect("transaction");
+    let store = tx.object_store(tenant::STORE.name).expect("tenant store");
+    store
+        .add(&marker)
+        .serde()
+        .expect("serde")
+        .await
+        .expect("add marker");
+    tx.commit().await.expect("commit marker");
+
+    let before: Vec<tenant::Model> = all_rows(&db, tenant::STORE.name).await;
+    assert_eq!(before.len(), 3);
+
+    backend::api::reset::reset_database()
+        .await
+        .expect("reset database");
+
+    let db = backend::db::connection()
+        .await
+        .expect("connection after reset");
+    let tenants: Vec<tenant::Model> = all_rows(&db, tenant::STORE.name).await;
+    assert_eq!(tenants.len(), 2);
+    assert!(!tenants.iter().any(|tenant| tenant.id == "tenant-marker"));
+    let transactions: Vec<transaction::Model> = all_rows(&db, transaction::STORE.name).await;
+    assert_eq!(transactions.len(), 4);
+    let lines: Vec<transaction_project_component::Model> =
+        all_rows(&db, transaction_project_component::STORE.name).await;
+    assert_eq!(lines.len(), 5);
 }

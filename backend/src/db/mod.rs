@@ -21,7 +21,7 @@ use crate::entity::{self, StoreDef};
 pub const DB_NAME: &str = "carbon";
 
 /// Schema version. Bump this whenever `entity::ALL` changes shape.
-pub const DB_VERSION: u8 = 1;
+pub const DB_VERSION: u8 = 2;
 
 thread_local! {
     static CONNECTION: RefCell<Option<Database>> = const { RefCell::new(None) };
@@ -45,6 +45,24 @@ pub async fn connection() -> Result<Database, JsValue> {
 
     CONNECTION.with(|cell| *cell.borrow_mut() = Some(db.clone()));
     Ok(db)
+}
+
+/// Close and delete the database, clearing the cached connection so the next
+/// caller opens (and upgrades) a fresh database.
+pub async fn delete_database() -> Result<(), JsValue> {
+    let existing = CONNECTION.with(|cell| cell.borrow_mut().take());
+    if let Some(db) = existing {
+        db.delete()
+            .map_err(crate::error::to_js)?
+            .await
+            .map_err(crate::error::to_js)?;
+    } else {
+        Database::delete_by_name(DB_NAME)
+            .map_err(crate::error::to_js)?
+            .await
+            .map_err(crate::error::to_js)?;
+    }
+    Ok(())
 }
 
 /// Bring the database schema up to date.

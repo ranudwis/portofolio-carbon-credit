@@ -56,8 +56,9 @@ Backend (from `backend/`):
   - Before editing seed rows, remember an existing browser DB will not reseed; clear/delete the `carbon` IndexedDB database (or use a fresh browser profile) to see changes. The wasm test DB is fresh per test run.
   - All seed timestamps are hardcoded local +07:00 constants at the top of `seed.rs` (`NOW = 2026-12-17T17:50:00+07:00`, previous month, report/transfer times); do not use `Date::now()`.
   - Random subareas/volumes use a fixed-seed LCG in `seed.rs`, so output is deterministic. Geometry/area matching and report math live in `backend/src/algorithm.rs` (`DummySum`: volume × 0.5 × 3.67).
-  - Seed data includes 3 lower-volume revisions of A areas for the previous month to exercise overcredit correction in report 2; report 2 issuance = normal month-over-month difference + correction for old effective-date data, and every `issuance_project_component` is `is_issued = true` with a source → holding transaction.
-  - Transfer transaction moves 60% of Main Company's per-category holding balance to Polluting Company's same-category holding account.
+  - Seed data includes 3 lower-volume revisions of A areas for the previous month to exercise overcredit correction in report 2; report 2 issuance = normal month-over-month difference + correction for old effective-date data, and every `issuance_project_component` is `is_issued = true`, has its own source account, and links to a source → holding transaction whose lines reference `account_project_component` rows.
+  - Transfer transaction moves 60% of Main Company's holding balance per project component to Polluting Company's holding account, with one `transaction_project_component` line per component inside a single `transaction`.
+  - `resetDatabase` exports the `POST /reset` endpoint: deletes the `carbon` IndexedDB database, clears the cached connection, reopens it, and re-seeds.
   - Browser seed assertions live in `backend/tests/web.rs` (`seed_populates_demo_data_and_adjustments`); keep counts/amount expectations in sync when changing seed rows.
   - `frontend/src/main.ts` awaits `seed()` during bootstrap on first load. After editing backend seed code, rerun `npm run build:wasm`; the frontend imports the generated `@/backend/pkg/backend`.
 
@@ -66,6 +67,10 @@ Backend (from `backend/`):
 - `@` maps to `frontend/src`.
 - Components are auto-imported by `unplugin-vue-components` with `PrimeVueResolver` from `@openvue/auto-import-resolver`: use `<Button />` etc. directly, never register globally. `src/components.d.ts` is generated — don't hand-edit it, and keep it tracked so a fresh clone type-checks.
 - SFCs use `<script setup lang="ts">`; Pinia setup stores live in `src/stores`; routes in `src/router/index.ts` (currently empty). Theme/plugin wiring is in `src/main.ts` (`OpenVue` + Aura preset).
+
+## Git
+
+- If you (an AI/LLM agent) are the one making a commit, prefix the commit message with `LLM: `.
 
 ## Gotchas
 

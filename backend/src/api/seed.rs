@@ -13,9 +13,10 @@ use wasm_bindgen::prelude::*;
 use crate::algorithm;
 use crate::db::connection;
 use crate::entity::{
-    self, account, carbon_category, data, data_history, dataset, dataset_file, group, group_role,
-    issuance, issuance_project_component, project, project_component, report, tenant,
-    tenant_carbon_category_account, transaction, user, user_group, GeoPoint,
+    self, account, account_project_component, carbon_category, data, data_history, dataset,
+    dataset_file, group, group_role, issuance, issuance_project_component, project,
+    project_component, report, tenant, transaction, transaction_project_component, user,
+    user_group, GeoPoint,
 };
 use crate::error::to_js;
 
@@ -34,7 +35,11 @@ const POLLUTING_TENANT_ID: &str = "tenant-polluting";
 const CATEGORY_AVOIDANCE_ID: &str = "category-avoidance";
 const CATEGORY_REMOVAL_ID: &str = "category-removal";
 
-const REMOVAL_HOLDING_MAIN_ID: &str = "account-holding-main-removal";
+const MAIN_HOLDING_ACCOUNT_ID: &str = "account-holding-main";
+const MAIN_RETIRED_ACCOUNT_ID: &str = "account-retired-main";
+const POLLUTING_HOLDING_ACCOUNT_ID: &str = "account-holding-polluting";
+const POLLUTING_RETIRED_ACCOUNT_ID: &str = "account-retired-polluting";
+const TRANSFER_TRANSACTION_ID: &str = "transaction-transfer";
 
 const REPORT_1_ID: &str = "report-2026-11";
 const REPORT_2_ID: &str = "report-2026-12";
@@ -48,7 +53,7 @@ struct SeedRows {
     tenants: Vec<tenant::Model>,
     categories: Vec<carbon_category::Model>,
     accounts: Vec<account::Model>,
-    tenant_accounts: Vec<tenant_carbon_category_account::Model>,
+    account_project_components: Vec<account_project_component::Model>,
     users: Vec<user::Model>,
     groups: Vec<group::Model>,
     group_roles: Vec<group_role::Model>,
@@ -63,6 +68,71 @@ struct SeedRows {
     issuances: Vec<issuance::Model>,
     issuance_components: Vec<issuance_project_component::Model>,
     transactions: Vec<transaction::Model>,
+    transaction_components: Vec<transaction_project_component::Model>,
+}
+
+struct LedgerSeed {
+    accounts: Vec<account::Model>,
+    account_project_components: Vec<account_project_component::Model>,
+    apc_by_key: HashMap<(String, String), String>,
+    issuances: Vec<issuance::Model>,
+    issuance_components: Vec<issuance_project_component::Model>,
+    transactions: Vec<transaction::Model>,
+    transaction_components: Vec<transaction_project_component::Model>,
+    balances: HashMap<String, Decimal>,
+}
+
+impl LedgerSeed {
+    fn new(accounts: Vec<account::Model>) -> Self {
+        Self {
+            accounts,
+            account_project_components: Vec::new(),
+            apc_by_key: HashMap::new(),
+            issuances: Vec::new(),
+            issuance_components: Vec::new(),
+            transactions: Vec::new(),
+            transaction_components: Vec::new(),
+            balances: HashMap::new(),
+        }
+    }
+
+    fn ensure_account_component(&mut self, account_id: &str, component_id: &str) -> String {
+        let key = (account_id.to_string(), component_id.to_string());
+        if let Some(existing) = self.apc_by_key.get(&key) {
+            return existing.clone();
+        }
+
+        let id = format!("apc-{}-{}", account_id, component_id);
+        self.apc_by_key.insert(key, id.clone());
+        self.account_project_components
+            .push(account_project_component::Model {
+                id: id.clone(),
+                account_id: account_id.to_string(),
+                project_component_id: component_id.to_string(),
+            });
+        id
+    }
+
+    fn add_transaction_component(
+        &mut self,
+        transaction_id: &str,
+        id: &str,
+        credit_from: &str,
+        debit_to: &str,
+        amount: Decimal,
+    ) {
+        let amount_f64 = amount.to_f64().unwrap_or_default();
+        *self.balances.entry(debit_to.to_string()).or_default() += amount;
+        *self.balances.entry(credit_from.to_string()).or_default() -= amount;
+        self.transaction_components
+            .push(transaction_project_component::Model {
+                id: id.to_string(),
+                transaction_id: transaction_id.to_string(),
+                debit_to: debit_to.to_string(),
+                credit_from: credit_from.to_string(),
+                amount: amount_f64,
+            });
+    }
 }
 
 struct Rng {
@@ -183,14 +253,12 @@ fn file_json(records: &[Value]) -> Result<Vec<u8>, JsValue> {
 fn push_issuance_component(
     issuance_id: &str,
     report_id: &str,
+    tenant_id: &str,
+    holding_account_id: &str,
     component: &project_component::Model,
     amount: Decimal,
     created: &str,
-    holding_account_id: &str,
-    issuances: &mut Vec<issuance::Model>,
-    issuance_components: &mut Vec<issuance_project_component::Model>,
-    transactions: &mut Vec<transaction::Model>,
-    balances: &mut HashMap<String, Decimal>,
+    ledger: &mut LedgerSeed,
     issuance_created: &mut bool,
 ) {
     if amount <= Decimal::ZERO {
@@ -198,7 +266,7 @@ fn push_issuance_component(
     }
 
     if !*issuance_created {
-        issuances.push(issuance::Model {
+        ledger.issuances.push(issuance::Model {
             id: issuance_id.to_string(),
             report_id: report_id.to_string(),
         });
@@ -208,38 +276,55 @@ fn push_issuance_component(
     let amount_f64 = amount.to_f64().unwrap_or_default();
     let transaction_id = format!("transaction-{}-{}", issuance_id, component.id);
     let issuance_component_id = format!("ipc-{}-{}", issuance_id, component.id);
+    let source_account_id = format!("account-source-{}-{}", issuance_id, component.id);
 
-    let tx = transaction::Model {
-        id: transaction_id.clone(),
-        debit_to: holding_account_id.to_string(),
-        credit_from: component.source_account_id.clone(),
-        amount: amount_f64,
-        created: created.to_string(),
-    };
-
-    *balances.entry(tx.debit_to.clone()).or_default() += amount;
-    *balances.entry(tx.credit_from.clone()).or_default() -= amount;
-
-    transactions.push(tx);
-    issuance_components.push(issuance_project_component::Model {
-        id: issuance_component_id,
-        issuance_id: issuance_id.to_string(),
-        project_component_id: component.id.clone(),
-        amount: amount_f64,
-        is_issued: true,
-        transaction_id: Some(transaction_id),
+    ledger.accounts.push(account::Model {
+        id: source_account_id.clone(),
+        tenant_id: tenant_id.to_string(),
+        title: format!("Source - {} - {}", component.name, issuance_id),
     });
+
+    let source_apc_id = ledger.ensure_account_component(&source_account_id, &component.id);
+    let holding_apc_id = ledger.ensure_account_component(holding_account_id, &component.id);
+
+    ledger.transactions.push(transaction::Model {
+        id: transaction_id.clone(),
+        created: created.to_string(),
+    });
+    ledger.add_transaction_component(
+        &transaction_id,
+        &format!("tpc-{}-{}", transaction_id, component.id),
+        &source_apc_id,
+        &holding_apc_id,
+        amount,
+    );
+    ledger
+        .issuance_components
+        .push(issuance_project_component::Model {
+            id: issuance_component_id,
+            issuance_id: issuance_id.to_string(),
+            project_component_id: component.id.clone(),
+            amount: amount_f64,
+            account_id: source_account_id,
+            is_issued: true,
+            transaction_id: Some(transaction_id),
+        });
 }
 
 fn build_rows() -> Result<SeedRows, JsValue> {
+    let mut accounts = Vec::new();
     let mut tenants = vec![
         tenant::Model {
             id: MAIN_TENANT_ID.to_string(),
             title: "Main Company".to_string(),
+            holding_account_id: MAIN_HOLDING_ACCOUNT_ID.to_string(),
+            retired_account_id: MAIN_RETIRED_ACCOUNT_ID.to_string(),
         },
         tenant::Model {
             id: POLLUTING_TENANT_ID.to_string(),
             title: "Polluting Company".to_string(),
+            holding_account_id: POLLUTING_HOLDING_ACCOUNT_ID.to_string(),
+            retired_account_id: POLLUTING_RETIRED_ACCOUNT_ID.to_string(),
         },
     ];
     // Keep deterministic ordering while avoiding unused-mut warnings.
@@ -256,40 +341,32 @@ fn build_rows() -> Result<SeedRows, JsValue> {
         },
     ];
 
-    let mut accounts = Vec::new();
-    let mut tenant_accounts = Vec::new();
     let tenant_specs = [
-        (MAIN_TENANT_ID, "main", "Main Company"),
-        (POLLUTING_TENANT_ID, "polluting", "Polluting Company"),
-    ];
-    let category_specs = [
-        (CATEGORY_AVOIDANCE_ID, "avoidance"),
-        (CATEGORY_REMOVAL_ID, "removal"),
+        (
+            MAIN_TENANT_ID,
+            "Main Company",
+            MAIN_HOLDING_ACCOUNT_ID,
+            MAIN_RETIRED_ACCOUNT_ID,
+        ),
+        (
+            POLLUTING_TENANT_ID,
+            "Polluting Company",
+            POLLUTING_HOLDING_ACCOUNT_ID,
+            POLLUTING_RETIRED_ACCOUNT_ID,
+        ),
     ];
 
-    for (tenant_id, tenant_slug, tenant_title) in tenant_specs {
-        for (category_id, category_name) in category_specs {
-            let holding_id = format!("account-holding-{}-{}", tenant_slug, category_name);
-            let retirement_id = format!("account-retirement-{}-{}", tenant_slug, category_name);
-
-            accounts.push(account::Model {
-                id: holding_id.clone(),
-                tenant_id: tenant_id.to_string(),
-                title: format!("Holding - {} - {}", category_name, tenant_title),
-            });
-            accounts.push(account::Model {
-                id: retirement_id.clone(),
-                tenant_id: tenant_id.to_string(),
-                title: format!("Retirement - {} - {}", category_name, tenant_title),
-            });
-            tenant_accounts.push(tenant_carbon_category_account::Model {
-                id: format!("tenant-category-{}-{}", tenant_slug, category_name),
-                tenant_id: tenant_id.to_string(),
-                carbon_category_id: category_id.to_string(),
-                holding_account_id: holding_id,
-                retired_account_id: retirement_id,
-            });
-        }
+    for (tenant_id, tenant_title, holding_id, retirement_id) in tenant_specs {
+        accounts.push(account::Model {
+            id: holding_id.to_string(),
+            tenant_id: tenant_id.to_string(),
+            title: format!("Holding - {}", tenant_title),
+        });
+        accounts.push(account::Model {
+            id: retirement_id.to_string(),
+            tenant_id: tenant_id.to_string(),
+            title: format!("Retirement - {}", tenant_title),
+        });
     }
 
     let comp1_area = rectangle(-2.78, -2.73, 111.92, 111.98);
@@ -297,19 +374,6 @@ fn build_rows() -> Result<SeedRows, JsValue> {
 
     let comp1_id = "component-forest-1";
     let comp2_id = "component-forest-2";
-    let comp1_source_id = "account-source-forest-1";
-    let comp2_source_id = "account-source-forest-2";
-
-    accounts.push(account::Model {
-        id: comp1_source_id.to_string(),
-        tenant_id: MAIN_TENANT_ID.to_string(),
-        title: "Source - Dummy Forestation Component 1 - Main Company".to_string(),
-    });
-    accounts.push(account::Model {
-        id: comp2_source_id.to_string(),
-        tenant_id: MAIN_TENANT_ID.to_string(),
-        title: "Source - Dummy Forestation Component 2 - Main Company".to_string(),
-    });
 
     let users = vec![
         user::Model {
@@ -383,7 +447,6 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             id: comp1_id.to_string(),
             project_id: "project-dummy-forestation".to_string(),
             carbon_category_id: CATEGORY_REMOVAL_ID.to_string(),
-            source_account_id: comp1_source_id.to_string(),
             name: "Dummy Forestation Component 1".to_string(),
             area: comp1_area.clone(),
         },
@@ -391,7 +454,6 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             id: comp2_id.to_string(),
             project_id: "project-dummy-forestation".to_string(),
             carbon_category_id: CATEGORY_REMOVAL_ID.to_string(),
-            source_account_id: comp2_source_id.to_string(),
             name: "Dummy Forestation Component 2".to_string(),
             area: comp2_area.clone(),
         },
@@ -612,23 +674,7 @@ fn build_rows() -> Result<SeedRows, JsValue> {
         },
     ];
 
-    let holding_accounts: HashMap<(String, String), String> = tenant_accounts
-        .iter()
-        .map(|account| {
-            (
-                (
-                    account.tenant_id.clone(),
-                    account.carbon_category_id.clone(),
-                ),
-                account.holding_account_id.clone(),
-            )
-        })
-        .collect();
-
-    let mut issuances = Vec::new();
-    let mut issuance_components = Vec::new();
-    let mut transactions = Vec::new();
-    let mut balances: HashMap<String, Decimal> = HashMap::new();
+    let mut ledger = LedgerSeed::new(accounts);
 
     let volume_report1 = algorithm::volume_by_component_for_period(
         &data_rows,
@@ -646,24 +692,15 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             .copied()
             .unwrap_or_default();
         let amount = algorithm::credits(report::AlgorithmVersion::DummySum, volume);
-        let holding_id = holding_accounts
-            .get(&(
-                MAIN_TENANT_ID.to_string(),
-                component.carbon_category_id.clone(),
-            ))
-            .cloned()
-            .unwrap_or_else(|| REMOVAL_HOLDING_MAIN_ID.to_string());
         push_issuance_component(
             ISSUANCE_1_ID,
             REPORT_1_ID,
+            MAIN_TENANT_ID,
+            MAIN_HOLDING_ACCOUNT_ID,
             component,
             amount,
             REPORT_1_CREATED,
-            &holding_id,
-            &mut issuances,
-            &mut issuance_components,
-            &mut transactions,
-            &mut balances,
+            &mut ledger,
             &mut report1_has_rows,
         );
         report1_issued.insert(component.id.clone(), amount);
@@ -713,71 +750,69 @@ fn build_rows() -> Result<SeedRows, JsValue> {
             - previously_issued;
         let amount = normal + correction;
 
-        let holding_id = holding_accounts
-            .get(&(
-                MAIN_TENANT_ID.to_string(),
-                component.carbon_category_id.clone(),
-            ))
-            .cloned()
-            .unwrap_or_else(|| REMOVAL_HOLDING_MAIN_ID.to_string());
         push_issuance_component(
             ISSUANCE_2_ID,
             REPORT_2_ID,
+            MAIN_TENANT_ID,
+            MAIN_HOLDING_ACCOUNT_ID,
             component,
             amount,
             REPORT_2_CREATED,
-            &holding_id,
-            &mut issuances,
-            &mut issuance_components,
-            &mut transactions,
-            &mut balances,
+            &mut ledger,
             &mut report2_has_rows,
         );
     }
 
-    // Transfer 60% of Main Company's holding balance per category to the same
-    // category holding account at Polluting Company.
-    for main_account in tenant_accounts
-        .iter()
-        .filter(|account| account.tenant_id == MAIN_TENANT_ID)
-    {
-        let balance = balances
-            .get(&main_account.holding_account_id)
+    // Transfer 60% of Main Company's holding balance per project component to
+    // Polluting Company's holding account, in one transaction with one line per
+    // component.
+    let mut transfer_lines = Vec::new();
+    for component in &project_components {
+        let key = (MAIN_HOLDING_ACCOUNT_ID.to_string(), component.id.clone());
+        let Some(main_apc_id) = ledger.apc_by_key.get(&key).cloned() else {
+            continue;
+        };
+        let balance = ledger
+            .balances
+            .get(&main_apc_id)
             .copied()
             .unwrap_or_default();
         if balance <= Decimal::ZERO {
             continue;
         }
 
-        let Some(polluting_account) = tenant_accounts.iter().find(|account| {
-            account.tenant_id == POLLUTING_TENANT_ID
-                && account.carbon_category_id == main_account.carbon_category_id
-        }) else {
-            continue;
-        };
-
+        let polluting_apc_id =
+            ledger.ensure_account_component(POLLUTING_HOLDING_ACCOUNT_ID, &component.id);
         let transfer_amount = balance * Decimal::new(6, 1);
-        let transfer_amount_f64 = transfer_amount.to_f64().unwrap_or_default();
-        transactions.push(transaction::Model {
-            id: format!("transaction-transfer-{}", main_account.carbon_category_id),
-            debit_to: polluting_account.holding_account_id.clone(),
-            credit_from: main_account.holding_account_id.clone(),
-            amount: transfer_amount_f64,
+        transfer_lines.push((
+            component.id.clone(),
+            main_apc_id,
+            polluting_apc_id,
+            transfer_amount,
+        ));
+    }
+
+    if !transfer_lines.is_empty() {
+        ledger.transactions.push(transaction::Model {
+            id: TRANSFER_TRANSACTION_ID.to_string(),
             created: TRANSFER_CREATED.to_string(),
         });
-        *balances
-            .entry(polluting_account.holding_account_id.clone())
-            .or_default() += transfer_amount;
-        *balances
-            .entry(main_account.holding_account_id.clone())
-            .or_default() -= transfer_amount;
+        for (component_id, credit_from, debit_to, amount) in transfer_lines {
+            ledger.add_transaction_component(
+                TRANSFER_TRANSACTION_ID,
+                &format!("tpc-{}-{}", TRANSFER_TRANSACTION_ID, component_id),
+                &credit_from,
+                &debit_to,
+                amount,
+            );
+        }
     }
 
     Ok(SeedRows {
         tenants,
         categories,
-        accounts,
-        tenant_accounts,
+        accounts: ledger.accounts,
+        account_project_components: ledger.account_project_components,
         users,
         groups,
         group_roles,
@@ -789,9 +824,10 @@ fn build_rows() -> Result<SeedRows, JsValue> {
         data_rows,
         data_histories,
         reports,
-        issuances,
-        issuance_components,
-        transactions,
+        issuances: ledger.issuances,
+        issuance_components: ledger.issuance_components,
+        transactions: ledger.transactions,
+        transaction_components: ledger.transaction_components,
     })
 }
 
@@ -840,12 +876,6 @@ pub async fn seed() -> Result<(), JsValue> {
         .map_err(to_js)?;
 
     add_rows(&tx, tenant::STORE.name, &rows.tenants).await?;
-    add_rows(
-        &tx,
-        tenant_carbon_category_account::STORE.name,
-        &rows.tenant_accounts,
-    )
-    .await?;
     add_rows(&tx, project::STORE.name, &rows.projects).await?;
     add_rows(&tx, carbon_category::STORE.name, &rows.categories).await?;
     add_rows(&tx, project_component::STORE.name, &rows.project_components).await?;
@@ -859,6 +889,12 @@ pub async fn seed() -> Result<(), JsValue> {
     add_rows(&tx, data_history::STORE.name, &rows.data_histories).await?;
     add_rows(&tx, report::STORE.name, &rows.reports).await?;
     add_rows(&tx, account::STORE.name, &rows.accounts).await?;
+    add_rows(
+        &tx,
+        account_project_component::STORE.name,
+        &rows.account_project_components,
+    )
+    .await?;
     add_rows(&tx, issuance::STORE.name, &rows.issuances).await?;
     add_rows(
         &tx,
@@ -867,6 +903,12 @@ pub async fn seed() -> Result<(), JsValue> {
     )
     .await?;
     add_rows(&tx, transaction::STORE.name, &rows.transactions).await?;
+    add_rows(
+        &tx,
+        transaction_project_component::STORE.name,
+        &rows.transaction_components,
+    )
+    .await?;
 
     tx.commit().await.map_err(to_js)?;
 

@@ -1,11 +1,12 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import OpenVue from 'openvue/config'
-import Aura from '@openvue/themes/aura'
 
 import App from './App.vue'
 import router from './router'
 import { seed } from '@/backend/pkg/backend'
+import { ClearingPreset } from './theme'
+import './assets/base.css'
 
 async function bootstrap() {
   try {
@@ -19,8 +20,12 @@ async function bootstrap() {
   app.use(createPinia())
   app.use(router)
   app.use(OpenVue, {
+    ripple: false,
     theme: {
-      preset: Aura,
+      preset: ClearingPreset,
+      options: {
+        darkModeSelector: 'none',
+      },
     },
   })
 

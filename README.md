@@ -8,7 +8,7 @@ See [`plan/entity.puml`](plan/entity.puml) or [`plan/entity.svg`](plan/entity.sv
 
 ## Projects and components
 
-A tenant has projects. A project component is a sub-area of a project, marked by a GPS polygon. Each component has its own carbon category and source account.
+A tenant has projects. A project component is a sub-area of a project, marked by a GPS polygon. Each component has its own carbon category. Accounts are linked to project components through `account_project_component` so balances and transactions stay traceable to the component that produced them.
 
 ## Reports and issuance
 
@@ -22,10 +22,14 @@ When the next report is created, it checks whether new data has arrived for an e
 
 ## Credits and accounts
 
-Each tenant has an account per carbon category: a holding account and a retired account. When credits are issued, they move from each project component's source account into the tenant's holding account with the same category. The tenant can then transfer the credit to another tenant or retire it.
+Each tenant has a holding account and a retired account. When a report generates an issuance, the amount for each project component gets its own source account linked to that component. Once issued, a transaction moves the credits from the source account's `account_project_component` to the tenant's holding-account `account_project_component` for the same project component. The tenant can then transfer the credit to another tenant or retire it.
 
 Credits are tracked by category, such as durable capture, avoidance, or nature-based removal.
 
 ## Transactions
 
-Carbon transactions are inspired by double-entry accounting. Each transaction has a debit account, a credit account, and an amount.
+Carbon transactions are inspired by double-entry accounting. A `transaction` records the event and its creation time; its `transaction_project_component` lines each reference a debit `account_project_component`, a credit `account_project_component`, and an amount. A transfer can therefore carry one line per project component while still being one logical transaction.
+
+## Resetting local data
+
+The login page has a **Reset database** button. It calls the backend `resetDatabase` endpoint, which deletes the browser's `carbon` IndexedDB database, recreates the schema, and re-seeds the demo data.

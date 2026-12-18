@@ -13,6 +13,9 @@ dist
 dist-ssr
 # wasm output from ../backend (run `npm run build:wasm`)
 src/backend/pkg
+
+# generated at build time by scripts/build-transcripts.mjs
+public/transcripts
 coverage
 *.local
 

@@ -39,14 +39,14 @@ impl Column {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Relation {
     Tenant,
-    Transaction,
+    AccountProjectComponent,
 }
 
 impl Relation {
     pub const fn to_table(self) -> &'static str {
         match self {
             Self::Tenant => "tenant",
-            Self::Transaction => "transaction",
+            Self::AccountProjectComponent => "account_project_component",
         }
     }
 }
