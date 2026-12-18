@@ -4,7 +4,7 @@ Instructions for working in this repo.
 
 ## Layout
 
-- `frontend/` — Vue 3 + TypeScript + Vite SPA. Self-contained npm package; run every `npm` command from here.
+- `frontend/` — Vue 3 + TypeScript + Vite SPA. Self-contained pnpm package; run every `pnpm` command from here.
 - `backend/` — Rust, compiled to WebAssembly with `wasm-pack`. Not a service: it simulates the API in the browser and persists to IndexedDB.
 - `plan/` — PlantUML sources and exported SVGs. `plan/entity.puml` is the schema source of truth.
 - Root — repo-wide docs only (`README.md`, this file). No root `package.json`.
@@ -12,36 +12,37 @@ Instructions for working in this repo.
 ## Hard constraints
 
 - No server, network API, or hosted database. All backend logic compiles to wasm and runs in the browser; state lives in IndexedDB.
-- Use npm only; `frontend/package-lock.json` is the lockfile.
+- Use pnpm only; `frontend/pnpm-lock.yaml` is the lockfile.
 - Wasm output is generated into `frontend/src/backend/pkg` and is gitignored. Never edit it by hand or copy it there.
 - Keep `backend/src/entity/` in sync with `plan/entity.puml`; after editing the diagram run `plantuml plan/entity.puml` and keep `plan/entity.svg` updated.
 
 ## Build order
 
-`npm run build` does not build the wasm. Once frontend code imports `@/backend/pkg/backend`:
+`pnpm run build` does not build the wasm. Once frontend code imports `@/backend/pkg/backend`:
 
 ```bash
 cd frontend
-npm run build:wasm   # wasm-pack build ../backend --out-dir ../frontend/src/backend/pkg
-npm run type-check
+pnpm run build:wasm   # wasm-pack build ../backend --out-dir ../frontend/src/backend/pkg
+pnpm run type-check
 ```
 
-`type-check` and `build` read `pkg/` from disk, so a stale package silently yields old types (a missing one breaks module resolution). `npm run watch:wasm` rebuilds on change.
+`type-check` and `build` read `pkg/` from disk, so a stale package silently yields old types (a missing one breaks module resolution). `pnpm run watch:wasm` rebuilds on change.
 
 ## Validate
 
 Frontend (from `frontend/`):
 
-- `npm run type-check`, `npm run lint`, `npm run build`, `npm run test:unit`.
-- `npm run lint` runs `oxlint --fix` then `eslint --fix`: it rewrites files and does not check formatting. Use `npm run format` (Prettier: no semicolons, single quotes, 100 cols).
-- `npm run test:e2e` (Playwright) starts its own server: dev on `:5173`, or `preview` on `:4173` when `CI` is set.
+- `pnpm run type-check`, `pnpm run lint`, `pnpm run build`, `pnpm run test:unit`.
+- `pnpm run lint` runs `oxlint --fix` then `eslint --fix`: it rewrites files and does not check formatting. Use `pnpm run format` (Prettier: no semicolons, single quotes, 100 cols).
+- `pnpm run test:e2e` (Playwright) starts its own server: dev on `:5173`, or `preview` on `:4173` when `CI` is set.
+- `pnpm run deploy` builds wasm + frontend locally, then uploads `dist/` to Cloudflare Workers Static Assets with `wrangler deploy` (config in `frontend/wrangler.toml`). `pnpm run cf:dev` previews it under workerd.
 
 Backend (from `backend/`):
 
 - `cargo check --target wasm32-unknown-unknown` for fast feedback.
 - `wasm-pack test --headless --chrome` runs `backend/tests/web.rs`, which asserts the schema (all `entity::ALL` stores exist, upgrades add missing ones). A browser flag is required (`--chrome` / `--firefox` / `--node`); `wasm-pack test --headless` alone errors out.
 - `cargo test` compiles and exits green after running 0 tests (`tests/web.rs` is `cfg(target_arch = "wasm32")`). Never cite it as verification.
-- Duplicate `#[wasm_bindgen]` symbols surface at build/bindgen time, not in `cargo check`; only `npm run build:wasm` validates the JS glue and the generated `.d.ts`.
+- Duplicate `#[wasm_bindgen]` symbols surface at build/bindgen time, not in `cargo check`; only `pnpm run build:wasm` validates the JS glue and the generated `.d.ts`.
 
 ## Backend conventions
 
@@ -60,7 +61,7 @@ Backend (from `backend/`):
   - Transfer transaction moves 60% of Main Company's holding balance per project component to Polluting Company's holding account, with one `transaction_project_component` line per component inside a single `transaction`.
   - `resetDatabase` exports the `POST /reset` endpoint: deletes the `carbon` IndexedDB database, clears the cached connection, reopens it, and re-seeds.
   - Browser seed assertions live in `backend/tests/web.rs` (`seed_populates_demo_data_and_adjustments`); keep counts/amount expectations in sync when changing seed rows.
-  - `frontend/src/main.ts` awaits `seed()` during bootstrap on first load. After editing backend seed code, rerun `npm run build:wasm`; the frontend imports the generated `@/backend/pkg/backend`.
+  - `frontend/src/main.ts` awaits `seed()` during bootstrap on first load. After editing backend seed code, rerun `pnpm run build:wasm`; the frontend imports the generated `@/backend/pkg/backend`.
 
 ## Frontend conventions
 

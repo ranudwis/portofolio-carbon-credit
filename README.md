@@ -34,6 +34,18 @@ Carbon transactions are inspired by double-entry accounting. A `transaction` rec
 
 Carbon credit serialization is not planned for this development.
 
+## Deployment
+
+The app deploys to Cloudflare Workers Static Assets using `frontend/wrangler.toml` (SPA fallback for client-side routes). Everything is built locally, then the contents of `frontend/dist` are uploaded:
+
+```bash
+cd frontend
+pnpm exec wrangler login   # first time only
+pnpm run deploy            # builds wasm + frontend, then runs wrangler deploy
+```
+
+Preview the built assets with the Cloudflare runtime via `pnpm run cf:dev`.
+
 ## Resetting local data
 
 The login page has a **Reset database** button. It calls the backend `resetDatabase` endpoint, which deletes the browser's `carbon` IndexedDB database, recreates the schema, and re-seeds the demo data.

@@ -11,7 +11,8 @@ node_modules
 .DS_Store
 dist
 dist-ssr
-# wasm output from ../backend (run `npm run build:wasm`)
+.wrangler
+# wasm output from ../backend (run `pnpm run build:wasm`)
 src/backend/pkg
 
 # generated at build time by scripts/build-transcripts.mjs

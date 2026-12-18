@@ -51,7 +51,7 @@ pnpm test:unit
 
 ```sh
 # Install browsers for the first run
-npx playwright install
+pnpm exec playwright install
 
 # When testing on CI, must build the project first
 pnpm build
